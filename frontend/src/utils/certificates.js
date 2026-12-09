@@ -37,8 +37,11 @@ export async function openCertificate(certificateUrl, donationId) {
     || `certificate-${donationId ?? ''}${EXT_BY_MIME[blob.type] || ''}`;
   const viewable = !!EXT_BY_MIME[blob.type] && !/^attachment/i.test(disposition || '');
   if (viewable) {
-    const w = window.open(url, '_blank', 'noopener');
-    if (!w) {
+    // Don't pass 'noopener': it makes window.open always return null.
+    const w = window.open(url, '_blank');
+    if (w) {
+      w.opener = null;
+    } else {
       // Popup blocked: fall back to download.
       triggerDownload(url, filename);
     }
