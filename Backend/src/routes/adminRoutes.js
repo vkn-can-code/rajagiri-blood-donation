@@ -76,6 +76,21 @@ const settingsController = require('../controllers/settingsController');
 router.get('/settings', protect, requireSuperAdmin, settingsController.getAllSettings);
 router.put('/settings/:key', protect, requireSuperAdmin, settingsController.updateSetting);
 
+// === NOTIFICATION RULES (typed, validated; admin with manage_requests, or super_admin) ===
+const notificationRulesController = require('../controllers/notificationRulesController');
+router.get('/notification-rules',
+  protect,
+  authorize('admin', 'super_admin'),
+  checkPermission('manage_requests'),
+  notificationRulesController.getNotificationRules
+);
+router.put('/notification-rules',
+  protect,
+  authorize('admin', 'super_admin'),
+  checkPermission('manage_requests'),
+  notificationRulesController.updateNotificationRules
+);
+
 // === DEPARTMENT MANAGEMENT ROUTES ===
 
 // Create Department
