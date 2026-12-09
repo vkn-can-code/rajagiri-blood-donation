@@ -68,3 +68,15 @@ This section has moved here: [https://facebook.github.io/create-react-app/docs/d
 ### `npm run build` fails to minify
 
 This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+
+## Notification rules screen: mock mode (NEX-68)
+
+The admin screen at `/admin/notification-rules` talks to `GET/PUT /api/admin/notification-rules`.
+Until that endpoint is available, run against an in-memory mock of the same shapes:
+
+```
+REACT_APP_MOCK_NOTIFICATION_RULES=true npm start
+```
+
+Unset the variable (or set it to anything else) to use the real API. The switch lives in
+`src/services/notificationRulesService.js`; nothing else changes. The mock resets on page reload.

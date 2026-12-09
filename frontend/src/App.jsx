@@ -40,6 +40,7 @@ import CampDataEntry from './pages/admin/CampDataEntry.jsx';
 import AdminPrivileges from './pages/admin/AdminPrivileges.jsx';
 import EmailManagement from './pages/admin/EmailManagement.jsx';
 import Settings from './pages/admin/Settings.jsx';
+import NotificationRules from './pages/admin/NotificationRules.jsx';
 import PendingReminders from './pages/admin/PendingReminders.jsx';
 import UserAnalytics from './pages/admin/UserAnalytics.jsx';
 import UserAnalyticsIndex from './pages/admin/UserAnalyticsIndex.jsx';
@@ -115,6 +116,9 @@ function App() {
           <Route path="admin/privileges" element={<AdminPrivileges />} />
           <Route path="admin/emails" element={<EmailManagement />} />
           <Route path="admin/settings" element={<Settings />} />
+          <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin']} />}>
+            <Route path="admin/notification-rules" element={<NotificationRules />} />
+          </Route>
           <Route path="admin/pending-reminders" element={<PendingReminders />} />
         </Route>
 
