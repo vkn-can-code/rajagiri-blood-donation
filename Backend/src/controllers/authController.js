@@ -1,6 +1,7 @@
 const { User } = require('../models');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
+const { generateToken } = require('../services/tokenService');
+const { hashResetToken, MIN_PASSWORD_LENGTH } = require('../services/passwordPolicy');
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const { sendPasswordResetEmail } = require('../services/mailer/userEmails');
@@ -30,11 +31,7 @@ exports.login = async (req, res) => {
     }
 
     // 4. Generate Token
-    const token = jwt.sign(
-      { id: user.id, role: user.role }, 
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+    const token = generateToken(user);
 
     res.status(200).json({
       message: 'Logged in successfully!',
@@ -83,11 +80,7 @@ exports.register = async (req, res) => {
     });
 
     // Registration successful, now log them in by creating a token
-    const token = jwt.sign(
-      { id: newUser.id, role: newUser.role },
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+    const token = generateToken(newUser);
 
     // Send the same response as the login route
     res.status(201).json({
@@ -118,8 +111,8 @@ exports.register = async (req, res) => {
 exports.changePassword = async (req, res) => {
   const { newPassword } = req.body;
 
-  if (!newPassword || newPassword.length < 6) {
-    return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+  if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
   }
 
   try {
@@ -161,7 +154,8 @@ exports.forgotPassword = async (req, res) => {
     const token = crypto.randomBytes(32).toString('hex');
     const expires = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
 
-    user.reset_token = token;
+    // Only the SHA-256 hash is stored; the raw token exists only in the email.
+    user.reset_token = hashResetToken(token);
     user.reset_token_expires = expires;
     await user.save();
 
@@ -184,10 +178,17 @@ exports.forgotPassword = async (req, res) => {
 exports.resetPassword = async (req, res) => {
   const { token, newPassword } = req.body;
 
+  if (typeof token !== 'string' || !token) {
+    return res.status(400).json({ message: 'Invalid or expired password reset token' });
+  }
+  if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
+  }
+
   try {
     const user = await User.findOne({
       where: {
-        reset_token: token,
+        reset_token: hashResetToken(token),
         reset_token_expires: { [Op.gt]: new Date() }
       }
     });
@@ -216,7 +217,7 @@ exports.verifyResetToken = async (req, res) => {
   try {
     const user = await User.findOne({
       where: {
-        reset_token: token,
+        reset_token: hashResetToken(token),
         reset_token_expires: { [Op.gt]: new Date() }
       },
       attributes: ['name', 'email']

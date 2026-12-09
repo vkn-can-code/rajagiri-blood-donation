@@ -1,4 +1,14 @@
 require('dotenv').config();
+const { assertJwtSecret } = require('./services/tokenService');
+
+// Refuse to start without a strong JWT secret (>= 32 bytes).
+try {
+  assertJwtSecret();
+} catch (err) {
+  console.error(`FATAL: ${err.message}`);
+  process.exit(1);
+}
+
 const app = require('./app');
 
 // --- FIX: Ensure this import is present ---

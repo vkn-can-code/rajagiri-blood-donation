@@ -382,11 +382,19 @@ exports.grantCertificate = async (req, res) => {
 // @desc    Get all open requests (Public)
 // @route   GET /api/requests
 // @access  Public
+// Fields hidden from the public list. Staff keep full rows for the admin UI.
+const PATIENT_PII_FIELDS = ['patient_name', 'patient_id', 'patient_age', 'reason', 'bystander_name', 'bystander_number'];
+const STAFF_ROLES = ['admin', 'super_admin', 'faculty_admin'];
+exports.PATIENT_PII_FIELDS = PATIENT_PII_FIELDS;
+
 exports.getAllOpenRequests = async (req, res) => {
   try {
+    const isStaff = !!(req.user && STAFF_ROLES.includes(req.user.role));
     const requests = await BloodRequest.findAll({
       where: { status: 'open' },
-      order: [['createdAt', 'DESC']]
+      order: [['createdAt', 'DESC']],
+      // Anonymous and donor callers never receive patient PII (B8).
+      ...(isStaff ? {} : { attributes: { exclude: PATIENT_PII_FIELDS } })
     });
     res.status(200).json(requests);
   } catch (error) {

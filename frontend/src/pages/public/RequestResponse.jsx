@@ -146,7 +146,7 @@ const RequestResponse = () => {
             <User className={styles.icon} size={20} color="#64748b" />
             <div>
               <div className={styles.infoLabel}>Patient</div>
-              <strong>{request.patient_name}</strong>
+              <strong>{request.patient_name || 'Confidential'}</strong>
             </div>
           </div>
 

@@ -1,5 +1,7 @@
 const cron = require('node-cron');
-const { User, Batch, EmailLog } = require('../models');
+// B5: Donation was used by the Hero-of-the-Year job without being imported.
+const { User, Batch, EmailLog, Donation, sequelize } = require('../models');
+const { shouldRunCron, withAdvisoryLock, claimDueEmails } = require('./cronLock');
 const reportService = require('../services/reportService');
 const mailer = require('../services/emailerService'); // For reports
 const transporter = require('../services/mailer/transporter');
@@ -7,11 +9,22 @@ const { resolveEmailTarget } = require('../services/mailer/emailSystem');
 const { appName } = require('../services/mailer/constants');
 const { Op } = require('sequelize');
 
+// noOverlap: a tick never starts while the previous one is still running.
+const schedule = (expr, name, fn) =>
+  cron.schedule(expr, fn, { name, noOverlap: true });
+
+// Singleton jobs also take a Postgres advisory lock so only one instance runs them.
+const singleton = (name, fn) => () => withAdvisoryLock(sequelize, name, fn);
+
 const initCronJobs = () => {
+  if (!shouldRunCron()) {
+    console.log('⏰ Scheduler disabled on this instance (RUN_CRON != true).');
+    return;
+  }
   console.log('⏰ Scheduler initialized: Monthly Reports active.');
 
   // Schedule: 1st of every month at 00:00
-  cron.schedule('0 0 1 * *', async () => {
+  schedule('0 0 1 * *', 'monthly-reports', singleton('monthly-reports', async () => {
     console.log('running monthly report job...');
 
     try {
@@ -42,10 +55,10 @@ const initCronJobs = () => {
     } catch (error) {
       console.error('Cron Job Error:', error);
     }
-  });
+  }));
 
   // Schedule: Daily at 9:00 AM - Check for Donation Eligibility (3 months rule)
-  cron.schedule('0 9 * * *', async () => {
+  schedule('0 9 * * *', 'eligibility-reminder', singleton('eligibility-reminder', async () => {
     console.log('⏰ Running daily eligibility check...');
     try {
       const threeMonthsAgo = new Date();
@@ -74,16 +87,16 @@ const initCronJobs = () => {
 
       for (const user of eligibleUsers) {
         await mailer.sendEligibilityReminder(user);
-        console.log(`Eligibility email sent to ${user.email}`);
+        console.log(`Eligibility email sent to user #${user.id}`);
       }
 
     } catch (error) {
       console.error('Eligibility Cron Error:', error);
     }
-  });
+  }));
 
   // Schedule: Yearly on Dec 31st at 23:59 - Award "Hero of the Year"
-  cron.schedule('59 23 31 12 *', async () => {
+  schedule('59 23 31 12 *', 'hero-of-the-year', singleton('hero-of-the-year', async () => {
     console.log('🏆 Running Hero of the Year award job...');
     try {
       const { sequelize } = require('../models');
@@ -134,21 +147,15 @@ const initCronJobs = () => {
     } catch (error) {
       console.error('Badge Cron Error:', error);
     }
-  });
+  }));
 
   // Schedule: Every Minute - Process Scheduled Emails
-  cron.schedule('* * * * *', async () => {
+  schedule('* * * * *', 'scheduled-emails', async () => {
     try {
-      const now = new Date();
-      // Find emails scheduled to run NOW or in the PAST that haven't been sent yet
-      const dueEmails = await EmailLog.findAll({
-        where: {
-          status: 'scheduled',
-          scheduled_at: {
-            [Op.lte]: now
-          }
-        }
-      });
+      // Claim due rows atomically (FOR UPDATE SKIP LOCKED) so no email is sent twice.
+      const claimedIds = await claimDueEmails(sequelize);
+      if (claimedIds.length === 0) return;
+      const dueEmails = await EmailLog.findAll({ where: { id: { [Op.in]: claimedIds } } });
 
       if (dueEmails.length > 0) {
         console.log(`📧 Processing ${dueEmails.length} scheduled email(s)...`);
@@ -185,9 +192,9 @@ const initCronJobs = () => {
           email.status = 'sent';
           email.sent_at = new Date();
           await email.save();
-          console.log(`✅ Scheduled email sent to ${email.recipient_email} (${resolvedEmails.length} recipients)`);
+          console.log(`✅ Scheduled email #${email.id} sent (${resolvedEmails.length} recipients)`);
         } catch (sendError) {
-          console.error(`❌ Failed to send scheduled email to ${email.recipient_email}:`, sendError);
+          console.error(`❌ Failed to send scheduled email #${email.id}:`, sendError.message);
           email.status = 'failed';
           email.error_message = sendError.message;
           await email.save();

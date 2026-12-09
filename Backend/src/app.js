@@ -2,6 +2,8 @@
 const express = require('express');
 const path = require('path');
 const cors = require('cors');
+const helmet = require('helmet');
+const { requestLogger } = require('./middlewares/requestLogger');
 
 // --- Import Routes ---
 const authRoutes = require('./routes/authRoutes');
@@ -25,13 +27,12 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'ngrok-skip-browser-warning']
 }));
-app.use(express.json());
+// Security headers. CORP is relaxed so the web app (other origin) can still load /uploads files.
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(express.json({ limit: '100kb' }));
 
-// --- DEBUG: Log every request to terminal ---
-app.use((req, res, next) => {
-  console.log(`[API] ${req.method} ${req.url} | Origin: ${req.headers.origin}`);
-  next();
-});
+// Request log: method + path only (no query string, tokens or phone numbers).
+app.use(requestLogger);
 
 // Serve static files
 app.use(express.static(path.join(__dirname, '../public')));

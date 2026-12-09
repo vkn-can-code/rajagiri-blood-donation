@@ -18,6 +18,14 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.STRING,
       allowNull: true
     },
+    // B4: these columns exist in the DB (migration 20260206061958) but were missing here,
+    // so grantCertificate's write was silently dropped.
+    certificate_status: {
+      type: DataTypes.ENUM('none', 'uploaded', 'granted'),
+      allowNull: false,
+      defaultValue: 'none'
+    },
+    certificate_url: { type: DataTypes.STRING, allowNull: true },
     status: {
       type: DataTypes.STRING,
       allowNull: false,

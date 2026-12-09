@@ -1,4 +1,4 @@
-const jwt = require('jsonwebtoken');
+const { verifyToken } = require('../services/tokenService');
 const { User } = require('../models');
 
 /**
@@ -20,7 +20,7 @@ exports.protect = async (req, res, next) => {
       token = req.headers.authorization.split(' ')[1];
 
       // Verify the token using the secret key from our .env file
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const decoded = verifyToken(token);
 
       // --- THE KEY CHANGE ---
       // Instead of just attaching the ID, we fetch the FULL user object from the database.
@@ -103,4 +103,19 @@ exports.checkPermission = (requiredPermission) => {
       message: `Access Denied: You do not have the '${requiredPermission}' privilege.` 
     });
   };
+};
+/**
+ * Like `protect`, but never rejects: attaches req.user when a valid Bearer
+ * token is present, otherwise continues anonymously.
+ */
+exports.optionalAuth = async (req, res, next) => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return next();
+  try {
+    const decoded = verifyToken(header.split(' ')[1]);
+    req.user = await User.findByPk(decoded.id, { attributes: { exclude: ['password_hash'] } });
+  } catch (error) {
+    req.user = null;
+  }
+  next();
 };

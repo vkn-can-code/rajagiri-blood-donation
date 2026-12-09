@@ -17,8 +17,8 @@ exports.validateRegister = [
     .isLength({ min: 10 }),
   // --- END FIX ---
 
-  check('password', 'Password must be 6 or more characters')
-    .isLength({ min: 6 })
+  check('password', 'Password must be 8 or more characters')
+    .isLength({ min: 8 })
 ];
 
 // This function checks if any validation errors occurred

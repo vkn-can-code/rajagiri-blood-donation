@@ -18,7 +18,7 @@ exports.getNewResponses = async (req, res) => {
           attributes: ['id', 'patient_name', 'hospital_name'],
           include: {
             model: User, // The Admin who created the request
-            as: 'User', // This alias must match the model association
+            as: 'Requester', // B7: must match BloodRequest.belongsTo(User, { as: 'Requester' })
             attributes: ['id', 'name', 'phone_number'] // Admin's contact
           }
         }

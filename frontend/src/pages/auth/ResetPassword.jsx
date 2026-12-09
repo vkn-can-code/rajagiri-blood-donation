@@ -7,7 +7,7 @@ import styles from './ResetPassword.module.css';
 
 /* ── Reuse same strength logic ── */
 const RULES = [
-  { id: 'length', label: 'At least 6 characters',              test: (p) => p.length >= 6 },
+  { id: 'length', label: 'At least 8 characters', test: (p) => p.length >= 8 },
   { id: 'number', label: 'Contains a number',                  test: (p) => /\d/.test(p) },
   { id: 'upper',  label: 'Has an uppercase letter or symbol',  test: (p) => /[A-Z!@#$%^&*]/.test(p) },
 ];
