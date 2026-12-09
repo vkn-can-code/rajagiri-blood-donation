@@ -2,11 +2,12 @@
 
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ShieldCheck, Users, Droplets, Heart } from 'lucide-react';
+import { ShieldCheck, Users, Droplets } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { login as loginService } from '../../services/authService';
 
 import LoginForm from './LoginForm';
+import AuthBrand from './AuthBrand';
 import FirstLoginModal from '../../components/FirstLoginModal';
 import styles from './LoginForm.module.css';
 
@@ -40,7 +41,7 @@ const Login = () => {
         navigate(from, { replace: true });
       }
     } catch (err) {
-      setError(err.message || 'Login failed. Please check credentials.');
+      setError(err.message === 'Network Error' ? "Can't reach the server. Check your connection and try again." : (err.message || 'Login failed. Please check your credentials.'));
     } finally {
       setIsLoading(false);
     }
@@ -59,46 +60,30 @@ const Login = () => {
         <FirstLoginModal onSuccess={handlePasswordChanged} />
       )}
 
-      {/* Left Pane - Branding & Illustration */}
+      {/* Left Pane - brand story (desktop only) */}
       <div className={styles.leftSection}>
-        <div className={styles.brandLogo}>
-          <div className={styles.brandIconDroplet}>
-            <Heart size={20} className={styles.brandIconHeart} fill="white" />
-          </div>
-          <div>
-            <div className={styles.brandText}>RLyfe</div>
-            <div style={{fontSize: '0.8rem', color: '#166534', fontWeight: 600}}>Give Blood. Give Life.</div>
-          </div>
-        </div>
+        <AuthBrand className={styles.brandLogo} />
 
         <h1 className={styles.heroTitle}>
-          One Act of Kindness<br />
-          Can <span>Save Many Lives.</span>
+          One act of kindness can <span>save many lives.</span>
         </h1>
-        
+
         <p className={styles.heroSubtitle}>
           RLyfe connects donors and those in need, making blood donation simple, fast and meaningful.
         </p>
 
-        {/* Decorative central droplet / people placeholder */}
-        <div className={styles.centerDropletWrapper}>
-          <div className={styles.bigDroplet}>
-             <Heart size={64} fill="white" color="white" className={styles.bigDropletHeart} />
-          </div>
-        </div>
-
         <div className={styles.featureList}>
           <div className={styles.featureItem}>
-            <ShieldCheck size={28} className={styles.featureIcon} />
-            Secure<br/>and Reliable
+            <ShieldCheck size={24} className={styles.featureIcon} aria-hidden="true" />
+            Secure and reliable
           </div>
           <div className={styles.featureItem}>
-            <Users size={28} className={styles.featureIcon} />
-            Connect<br/>Quickly
+            <Users size={24} className={styles.featureIcon} aria-hidden="true" />
+            Connect quickly
           </div>
           <div className={styles.featureItem}>
-            <Droplets size={28} className={styles.featureIcon} />
-            Save Lives<br/>Together
+            <Droplets size={24} className={styles.featureIcon} aria-hidden="true" />
+            Save lives together
           </div>
         </div>
       </div>

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { register as registerService } from '../../services/authService';
+import { useToast } from '../../context/ToastContext';
 
 // Import the new form component
 import RegisterForm from './RegisterForm';
@@ -19,6 +20,7 @@ const Register = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   const { login } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -46,11 +48,12 @@ const Register = () => {
       login(user, token);
 
       // 4. Send the user to their dashboard
+      toast.success('Account created. Welcome to RLyfe!');
       navigate('/dashboard', { replace: true });
 
     } catch (err) {
       // Set error from backend (e.g., "User already exists")
-      setError(err.message || 'Registration failed. Please try again.');
+      setError(err.message === 'Network Error' ? "Can't reach the server. Check your connection and try again." : (err.message || 'Registration failed. Please try again.'));
     } finally {
       setIsLoading(false);
     }

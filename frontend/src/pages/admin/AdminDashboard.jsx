@@ -1,376 +1,183 @@
-// This file is src/pages/admin/AdminDashboard.jsx
-// --- REDESIGNED ADMIN DASHBOARD ---
-
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../hooks/useAuth';
-import { getAllUsers, getAllBatches, getAllRequestsAdmin } from '../../services/adminService';
+import { Users, Droplet, CalendarDays, BadgeCheck, ChevronRight, Table2, BarChart3 } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { getAllUsers, getAllRequestsAdmin } from '../../services/adminService';
+import { getAllCamps } from '../../services/publicService';
+import { PageHeader, Card, StatCard, StatusBadge, EmptyState, ErrorState, Skeleton, Button, formatDate } from '../../components/ui';
 import styles from './AdminDashboard.module.css';
-import Spinner from '../common/Spinner';
-import { Users, FileText, Layers, Activity, Droplet, Heart, ChevronRight, User } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+
+const MONTHS = 6;
+
+const ChartCard = ({ title, description, chart, columns, rows }) => {
+  const [asTable, setAsTable] = useState(false);
+  return (
+    <Card className={styles.chartCard}>
+      <div className={styles.cardHead}>
+        <div>
+          <h2 className={styles.cardTitle}>{title}</h2>
+          <p className={styles.cardDesc}>{description}</p>
+        </div>
+        <Button size="sm" variant="secondary" aria-pressed={asTable} onClick={() => setAsTable(v => !v)}>
+          {asTable ? <BarChart3 size={16} aria-hidden="true" /> : <Table2 size={16} aria-hidden="true" />}
+          {asTable ? 'View as chart' : 'View as table'}
+        </Button>
+      </div>
+      {asTable ? (
+        <table className={styles.dataTable}>
+          <caption className="sr-only">{title}</caption>
+          <thead><tr>{columns.map(c => <th key={c} scope="col">{c}</th>)}</tr></thead>
+          <tbody>{rows.map(r => <tr key={r[0]}>{r.map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
+        </table>
+      ) : chart}
+    </Card>
+  );
+};
 
 const AdminDashboard = () => {
-  const { user } = useAuth();
-  const [stats, setStats] = useState({ users: 0, batches: 0, requests: 0, unitsDonated: 0, certificatesPending: 0 });
-  const [allRequestsRaw, setAllRequestsRaw] = useState([]);
-  const [lineChartData, setLineChartData] = useState([]);
-  const [chartFilter, setChartFilter] = useState('This Month');
-  const [doughnutData, setDoughnutData] = useState([]);
-  const [recentRequests, setRecentRequests] = useState([]);
-  const [topDonors, setTopDonors] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [state, setState] = useState({ loading: true, error: null });
+  const [data, setData] = useState({ users: 0, activeRequests: 0, camps: 0, pending: 0, monthly: [], groups: [], attention: [] });
 
-  useEffect(() => {
-    const fetchStats = async () => {
+  const load = useCallback(async () => {
+    setState({ loading: true, error: null });
+    try {
+      const [users, requests] = await Promise.all([getAllUsers(), getAllRequestsAdmin()]);
+      let campsList = [];
       try {
-        setIsLoading(true);
-        setError(null);
+        const c = await getAllCamps(1, 100);
+        campsList = Array.isArray(c) ? c : (c?.camps || []);
+      } catch (e) { /* camps KPI is optional */ }
 
-        const usersData = await getAllUsers();
-        const batchesData = await getAllBatches();
-        const allRequestsData = await getAllRequestsAdmin(); // includes RequestResponses
-
-        // 1. Calculate Summary Stats
-        const activeRequests = allRequestsData.filter(r => r.status === 'open').length;
-        
-        let totalUnitsDonated = 0;
-        let pendingCertificates = 0;
-        const donorTallies = {}; // { userId: { name: string, count: number } }
-        const bloodTypeCounts = { 'O+': 0, 'A+': 0, 'B+': 0, 'AB+': 0, 'Others': 0 };
-
-        allRequestsData.forEach(request => {
-          // Accumulate line chart data later...
-          
-          if (request.RequestResponses) {
-            request.RequestResponses.forEach(response => {
-              if (response.status === 'accepted') {
-                totalUnitsDonated += 1;
-                
-                // Top Donors Tally
-                if (response.User) {
-                  if (!donorTallies[response.User.id]) {
-                    donorTallies[response.User.id] = { id: response.User.id, name: response.User.name, count: 0 };
-                  }
-                  donorTallies[response.User.id].count += 1;
-                }
-
-                // Certificates Pending
-                if (response.certificate_status !== 'granted') {
-                  pendingCertificates += 1;
-                }
-                
-                // Doughnut Chart Data (by requested blood group)
-                const bg = request.required_blood_group;
-                if (bloodTypeCounts[bg] !== undefined) {
-                  bloodTypeCounts[bg] += 1;
-                } else {
-                  bloodTypeCounts['Others'] += 1;
-                }
-              }
-            });
-          }
-        });
-
-        setStats({
-          users: usersData.length,
-          batches: batchesData.length,
-          requests: activeRequests,
-          unitsDonated: totalUnitsDonated,
-          certificatesPending: pendingCertificates
-        });
-
-        // 2. Top Donors List (Sort and take top 3)
-        const sortedDonors = Object.values(donorTallies).sort((a, b) => b.count - a.count).slice(0, 3);
-        setTopDonors(sortedDonors);
-
-        // 3. Doughnut Data Format
-        const doughnutColors = {
-          'O+': '#eb5757',
-          'A+': '#2f80ed',
-          'B+': '#219653',
-          'AB+': '#9b51e0',
-          'Others': '#f2994a'
-        };
-        const newDoughnutData = Object.entries(bloodTypeCounts)
-          .filter(([name, value]) => value > 0)
-          .map(([name, value]) => ({ name, value, color: doughnutColors[name] }));
-        
-        setDoughnutData(newDoughnutData.length > 0 ? newDoughnutData : [{ name: 'No Data', value: 1, color: '#ccc' }]);
-
-        // 4. Store raw requests for filtering later
-        setAllRequestsRaw(allRequestsData);
-
-        // 5. Recent Requests Format
-        const sortedRequests = [...allRequestsData].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
-        const mappedRecent = sortedRequests.map(r => ({
-          id: r.id,
-          hospital: r.hospital_name,
-          units: `${r.units_required} Unit${r.units_required > 1 ? 's' : ''}`,
-          time: new Date(r.required_date || r.createdAt).toLocaleDateString(),
-          type: r.required_blood_group,
-          status: r.status === 'open' ? 'urgent' : 'normal'
-        }));
-        setRecentRequests(mappedRecent);
-
-      } catch (err) {
-        console.error("Dashboard load error:", err);
-        setError(err.message || "Failed to load dashboard data.");
-      } finally {
-        setIsLoading(false);
+      const now = new Date();
+      const buckets = [];
+      for (let i = MONTHS - 1; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        buckets.push({ key: `${d.getFullYear()}-${d.getMonth()}`, name: d.toLocaleDateString('en-US', { month: 'short' }), donations: 0 });
       }
-    };
+      const groups = {};
+      let pending = 0;
+      const pendingByRequest = [];
+      requests.forEach(r => {
+        let pendingHere = 0;
+        (r.RequestResponses || []).forEach(resp => {
+          if (resp.status !== 'accepted') return;
+          const d = new Date(resp.updatedAt || resp.createdAt || r.createdAt);
+          const b = buckets.find(x => x.key === `${d.getFullYear()}-${d.getMonth()}`);
+          if (b) b.donations += 1;
+          const g = r.required_blood_group || 'Other';
+          groups[g] = (groups[g] || 0) + 1;
+          if (resp.certificate_status !== 'granted') { pending += 1; pendingHere += 1; }
+        });
+        if (pendingHere) pendingByRequest.push({ id: r.id, hospital: r.hospital_name, count: pendingHere });
+      });
 
-    fetchStats();
+      const attention = [];
+      const open = requests.filter(r => r.status === 'open');
+      if (pending) attention.push({ id: 'cert', tone: 'warning', label: `${pending} donation certificate${pending === 1 ? '' : 's'} awaiting approval`, to: '/admin/requests' });
+      open.slice().sort((a, b) => new Date(a.required_date || a.createdAt) - new Date(b.required_date || b.createdAt)).slice(0, 4).forEach(r => {
+        attention.push({ id: `req-${r.id}`, tone: 'danger', label: `${r.required_blood_group} needed at ${r.hospital_name} (${r.units_required} unit${r.units_required > 1 ? 's' : ''})`, meta: `Required ${formatDate(r.required_date || r.createdAt)}`, to: '/admin/requests' });
+      });
+
+      setData({
+        users: users.length,
+        activeRequests: open.length,
+        camps: campsList.filter(c => new Date(c.camp_date) >= now).length,
+        pending,
+        monthly: buckets,
+        groups: Object.entries(groups).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
+        attention,
+      });
+      setState({ loading: false, error: null });
+    } catch (err) {
+      setState({ loading: false, error: err.message || 'Failed to load dashboard data.' });
+    }
   }, []);
 
-  // Re-compute line chart whenever filter or raw data changes
-  useEffect(() => {
-    if (allRequestsRaw.length === 0) return;
+  useEffect(() => { load(); }, [load]);
 
-    const now = new Date();
-    let filtered;
+  const maxGroup = useMemo(() => Math.max(1, ...data.groups.map(g => g.value)), [data.groups]);
+  const totalGroup = data.groups.reduce((a, g) => a + g.value, 0);
 
-    if (chartFilter === 'This Month') {
-      filtered = allRequestsRaw.filter(r => {
-        const d = new Date(r.createdAt);
-        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-      });
-    } else if (chartFilter === 'Last Month') {
-      const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      filtered = allRequestsRaw.filter(r => {
-        const d = new Date(r.createdAt);
-        return d.getFullYear() === lastMonth.getFullYear() && d.getMonth() === lastMonth.getMonth();
-      });
-    } else { // This Year
-      filtered = allRequestsRaw.filter(r => {
-        const d = new Date(r.createdAt);
-        return d.getFullYear() === now.getFullYear();
-      });
-    }
-
-    const dateGroups = {};
-    filtered.forEach(r => {
-      const d = new Date(r.createdAt);
-      const dateStr = chartFilter === 'This Year'
-        ? d.toLocaleDateString('en-US', { month: 'short' })
-        : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      if (!dateGroups[dateStr]) dateGroups[dateStr] = 0;
-      dateGroups[dateStr] += 1;
-    });
-
-    const sortedDates = Object.keys(dateGroups).sort((a, b) => new Date(a + ' 2000') - new Date(b + ' 2000'));
-    const newLineData = sortedDates.map(date => ({ name: date, requests: dateGroups[date] }));
-    setLineChartData(newLineData.length > 0 ? newLineData : [{ name: 'No data', requests: 0 }]);
-  }, [chartFilter, allRequestsRaw]);
-
-  if (isLoading || !user) return <Spinner />;
+  const kpis = [
+    { label: 'Total donors', value: data.users, icon: Users, to: '/admin/users' },
+    { label: 'Active requests', value: data.activeRequests, icon: Droplet, to: '/admin/requests' },
+    { label: 'Upcoming camps', value: data.camps, icon: CalendarDays, to: '/admin/camps' },
+    { label: 'Pending approvals', value: data.pending, icon: BadgeCheck, to: '/admin/requests' },
+  ];
 
   return (
-    <div className={styles.dashboardContainer}>
+    <div className={styles.page}>
+      <PageHeader title="Dashboard" description="Overview of blood donation activity." />
+      {state.error && <ErrorState message={state.error} onRetry={load} />}
 
-      {/* --- Hero / Welcome Section --- */}
-      <header className={styles.heroSection}>
-        <h1 className={styles.heroTitle}>Dashboard</h1>
-        <p className={styles.heroSubtitle}>Overview of blood donation activities</p>
-      </header>
-
-      {error && <div className={styles.errorMessage}>{error}</div>}
-
-      {/* --- Stats Grid --- */}
-      <section className={styles.statsGrid}>
-        <div className={styles.statCard}>
-          <div className={styles.statCardInner}>
-            <div className={`${styles.iconWrapper} ${styles.iconGreen}`}>
-              <Droplet size={24} />
-            </div>
-            <div className={styles.statInfo}>
-              <span className={styles.statValue}>{stats.requests}</span>
-              <span className={styles.statLabel}>Active Blood Requests</span>
-              <span className={`${styles.trend} ${styles.up}`}>↑ 12% <span className={styles.trendText}>from last month</span></span>
-            </div>
-          </div>
-        </div>
-
-        <div className={styles.statCard}>
-          <div className={styles.statCardInner}>
-             <div className={`${styles.iconWrapper} ${styles.iconBlue}`}>
-              <Users size={24} />
-            </div>
-            <div className={styles.statInfo}>
-              <span className={styles.statValue}>{stats.users}</span>
-              <span className={styles.statLabel}>Registered Donors</span>
-              <span className={`${styles.trend} ${styles.up}`}>↑ 8% <span className={styles.trendText}>from last month</span></span>
-            </div>
-          </div>
-        </div>
-
-        <div className={styles.statCard}>
-          <div className={styles.statCardInner}>
-             <div className={`${styles.iconWrapper} ${styles.iconRed}`}>
-              <Heart size={24} />
-            </div>
-            <div className={styles.statInfo}>
-              <span className={styles.statValue}>{stats.unitsDonated}</span>
-              <span className={styles.statLabel}>Units Donated</span>
-              <span className={`${styles.trend} ${styles.up}`}>↑ 15% <span className={styles.trendText}>from last month</span></span>
-            </div>
-          </div>
-        </div>
-
-        <div className={styles.statCard}>
-          <div className={styles.statCardInner}>
-             <div className={`${styles.iconWrapper} ${styles.iconOrange}`}>
-              <FileText size={24} />
-            </div>
-            <div className={styles.statInfo}>
-              <span className={styles.statValue}>{stats.certificatesPending}</span>
-              <span className={styles.statLabel}>Certificates Pending</span>
-              <span className={`${styles.trend} ${styles.down}`}>↓ 5% <span className={styles.trendText}>from last month</span></span>
-            </div>
-          </div>
-        </div>
+      <section className={styles.kpis} aria-label="Key figures">
+        {kpis.map(k => (
+          <Link key={k.label} to={k.to} className={styles.kpiLink} aria-label={state.loading ? k.label : `${k.label}: ${k.value}. Open`}>
+            {state.loading ? <Card><Skeleton height={44} /></Card> : <StatCard value={k.value} label={k.label} icon={k.icon} />}
+          </Link>
+        ))}
       </section>
 
-      {/* --- Main Content Grid --- */}
-      <section className={styles.mainGrid}>
-        {/* Line Chart Card */}
-        <div className={styles.card}>
-          <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>Blood Requests Overview</h2>
-            <select
-              className={styles.dropdownSelect}
-              value={chartFilter}
-              onChange={(e) => setChartFilter(e.target.value)}
-            >
-              <option>This Month</option>
-              <option>Last Month</option>
-              <option>This Year</option>
-            </select>
-          </div>
-          <div className={styles.chartContainer}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={lineChartData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eaeaea" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#888', fontSize: 12 }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#888', fontSize: 12 }} dx={-10} />
-                <Tooltip 
-                  contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
-                />
-                <Line type="monotone" dataKey="requests" stroke="#219653" strokeWidth={3} dot={{ r: 4, fill: '#219653', strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 6 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Recent Requests Card */}
-        <div className={styles.card}>
-          <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>Recent Blood Requests</h2>
-            <Link to="/admin/requests" className={styles.cardAction}>View All</Link>
-          </div>
-          <div className={styles.listContainer}>
-            {recentRequests.map(req => (
-              <div key={req.id} className={styles.listItem}>
-                <div className={styles.requestInfo}>
-                  <div className={`${styles.bloodTypeBadge} ${styles[req.type.replace('+', '_pos').replace('-', '_neg')] || styles.O_pos}`}>
-                    {req.type}
-                  </div>
-                  <div className={styles.requestDetails}>
-                    <span className={styles.requestHospital}>{req.hospital}</span>
-                    <span className={styles.requestMeta}>{req.units} • {req.time}</span>
-                  </div>
-                </div>
-                <div className={`${styles.statusBadge} ${styles[req.status]}`}>
-                  {req.status === 'urgent' ? 'Urgent' : 'Normal'}
-                </div>
-              </div>
-            ))}
-            <Link to="/admin/requests" className={styles.cardAction} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', marginTop: '0.5rem' }}>
-              View All Requests <ChevronRight size={16} />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* --- Bottom Grid --- */}
-      <section className={styles.bottomGrid}>
-        {/* Doughnut Chart Card */}
-        <div className={styles.card}>
-          <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>Donations This Month</h2>
-          </div>
-          <div className={styles.doughnutContainer}>
-            <div className={styles.doughnutChartWrapper}>
+      <section className={styles.grid}>
+        <ChartCard
+          title="Donations per month"
+          description={`Accepted donor responses, last ${MONTHS} months`}
+          columns={['Month', 'Donations']}
+          rows={data.monthly.map(m => [m.name, m.donations])}
+          chart={state.loading ? <Skeleton height={240} /> : (
+            <div className={styles.chart} role="img" aria-label={`Bar chart of donations per month: ${data.monthly.map(m => `${m.name} ${m.donations}`).join(', ')}`}>
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={doughnutData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={80}
-                    paddingAngle={2}
-                    dataKey="value"
-                    stroke="none"
-                  >
-                    {doughnutData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
+                <BarChart data={data.monthly} margin={{ top: 8, right: 8, bottom: 24, left: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--ink-500)', fontSize: 12 }} label={{ value: 'Month', position: 'insideBottom', offset: -16, fill: 'var(--ink-500)', fontSize: 12 }} />
+                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: 'var(--ink-500)', fontSize: 12 }} label={{ value: 'Donations', angle: -90, position: 'insideLeft', fill: 'var(--ink-500)', fontSize: 12 }} />
+                  <Tooltip cursor={{ fill: 'var(--brand-50)' }} />
+                  <Bar dataKey="donations" name="Donations" fill="var(--brand-600)" radius={[6, 6, 0, 0]} />
+                </BarChart>
               </ResponsiveContainer>
-              <div className={styles.doughnutCenterLabel}>
-                <span className={styles.doughnutCenterValue}>{stats.unitsDonated}</span>
-                <span className={styles.doughnutCenterText}>Units</span>
-              </div>
             </div>
-            
-            <div className={styles.legendContainer}>
-              {doughnutData.map((item, i) => {
-                if (item.name === 'No Data') return null;
-                const total = doughnutData.reduce((acc, curr) => acc + curr.value, 0);
-                const percent = Math.round((item.value / total) * 100);
-                return (
-                  <div key={i} className={styles.legendItem}>
-                    <span className={styles.legendDot} style={{ backgroundColor: item.color }}></span>
-                    <span className={styles.legendLabel}>{item.name}</span>
-                    <span className={styles.legendValue}>{item.value}</span>
-                    <span className={styles.legendPercentage}>({percent}%)</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+          )}
+        />
 
-        {/* Top Donors Card */}
-        <div className={styles.card}>
-          <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>Top Donors</h2>
-            <Link to="/admin/users" className={styles.cardAction}>View All</Link>
-          </div>
-          <div className={styles.listContainer}>
-            {topDonors.map((donor, idx) => (
-              <div key={donor.id} className={styles.listItem}>
-                <div className={styles.donorInfo}>
-                  <div className={styles.donorRank}>{idx + 1}</div>
-                  <div className={styles.donorAvatar}>
-                    <User size={16} />
-                  </div>
-                  <span className={styles.donorName}>{donor.name}</span>
-                </div>
-                <div className={styles.donationsCount}>
-                  {donor.count} Donations
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ChartCard
+          title="Blood-group distribution"
+          description="Accepted donations by requested blood group"
+          columns={['Blood group', 'Donations', 'Share']}
+          rows={data.groups.map(g => [g.name, g.value, `${Math.round((g.value / totalGroup) * 100)}%`])}
+          chart={state.loading ? <Skeleton height={240} /> : !data.groups.length ? (
+            <EmptyState title="No donations yet">Distribution appears once donors respond to requests.</EmptyState>
+          ) : (
+            <ul className={styles.bars}>
+              {data.groups.map(g => (
+                <li key={g.name} className={styles.barRow}>
+                  <span className={styles.barLabel}>{g.name}</span>
+                  <span className={styles.barTrack}><span className={styles.barFill} style={{ width: `${(g.value / maxGroup) * 100}%` }} /></span>
+                  <span className={styles.barValue}>{g.value}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        />
       </section>
 
+      <Card>
+        <h2 className={styles.cardTitle}>Needs attention</h2>
+        {state.loading ? <Skeleton height={48} style={{ marginTop: 'var(--sp-3)' }} /> : !data.attention.length ? (
+          <EmptyState title="All caught up">No open requests or pending approvals.</EmptyState>
+        ) : (
+          <ul className={styles.attention}>
+            {data.attention.map(a => (
+              <li key={a.id}>
+                <Link to={a.to} className={styles.attnLink}>
+                  <StatusBadge status={a.tone === 'danger' ? 'active' : 'pending'} label={a.tone === 'danger' ? 'Open request' : 'Pending'} />
+                  <span className={styles.attnText}>{a.label}{a.meta && <span className={styles.attnMeta}>{a.meta}</span>}</span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 };
