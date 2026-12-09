@@ -1,210 +1,188 @@
 // src/pages/common/Profile.jsx
+import React, { useState, useEffect, useMemo } from 'react';
+import { Droplet, Award } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+import { useToast } from '../../context/ToastContext';
+import { Card, Button, Field, ErrorState, Skeleton, PageHeader, roleLabel, initials } from '../../components/ui';
+import styles from './Profile.module.css';
 
-import React from "react";
-import { useAuth } from "../../hooks/useAuth";
-import Spinner from "./Spinner";
-import styles from "./Profile.module.css";
+const MIN_PASSWORD = 6;
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
+const FIELDS = ['name', 'phone_number', 'blood_group', 'height', 'weight', 'gender', 'address', 'student_id'];
+
+const fromUser = (user) => ({
+  name: user.name || '',
+  phone_number: user.phone_number || '',
+  blood_group: user.blood_group || '',
+  height: user.height || '',
+  weight: user.weight || '',
+  gender: user.gender || '',
+  address: user.address || '',
+  student_id: user.student_id || '',
+});
+
+const saveProfile = async (payload) => {
+  const token = localStorage.getItem('token');
+  const response = await fetch('/api/users/me', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || 'Failed to update profile');
+  return data;
+};
 
 const Profile = () => {
-  const { user, login } = useAuth(); // login function might be needed to refresh user context? Better to reload or refetch. 
-  // Actually useAuth might provide a way to update user, or we just reload.
-  // For now, let's assume we can just fetch updated profile or manually update state if possible. 
-  // But standard pattern is to refetch.
+  const { user } = useAuth();
+  const toast = useToast();
+  const [form, setForm] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const [loading, setLoading] = React.useState(false);
-  const [isEditing, setIsEditing] = React.useState(false);
-  const [formData, setFormData] = React.useState({});
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwError, setPwError] = useState('');
 
-  const [error, setError] = React.useState("");
-  const [success, setSuccess] = React.useState("");
+  useEffect(() => { if (user) setForm(fromUser(user)); }, [user]);
 
-  React.useEffect(() => {
-    if (user) {
-      setFormData({
-        name: user.name || "",
-        phone_number: user.phone_number || "",
-        blood_group: user.blood_group || "",
-        height: user.height || "",
-        weight: user.weight || "",
-        gender: user.gender || "",
-        address: user.address || "",
-        student_id: user.student_id || "",
-        password: "", // Password is blank by default
-      });
-    }
-  }, [user]);
+  const original = useMemo(() => (user ? fromUser(user) : null), [user]);
+  const dirty = !!form && !!original && FIELDS.some((k) => String(form[k]) !== String(original[k]));
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+  if (!user || !form) return <div className={styles.page}><Skeleton height={120} /><Skeleton height={240} /></div>;
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const finish = (msg) => {
+    toast.success(msg);
+    // Refresh the auth user from the server
+    setTimeout(() => window.location.reload(), 1200);
   };
 
-  const handleSubmit = async (e) => {
+  const onSave = async (e) => {
     e.preventDefault();
-    setError("");
-    setSuccess("");
-    setLoading(true);
-
+    setError('');
+    if (!form.name.trim()) { setError('Name is required.'); return; }
+    setSaving(true);
     try {
-      // Import API service dynamically or use fetch
-      // Assuming a generic api helper exists, or using fetch with token
-      const token = localStorage.getItem("token"); // Quick fix, ideally use an api client
-      const response = await fetch("/api/users/me", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify(formData)
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Failed to update profile");
-      }
-
-      setSuccess("Profile updated successfully!");
-      setIsEditing(false);
-
-      // Ideally trigger a user reload here.
-      // For now, simple alert or auto-reload
-      setTimeout(() => window.location.reload(), 1000);
-
+      await saveProfile({ ...form, password: '' });
+      finish('Profile updated');
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
-  if (!user) return <Spinner />;
+  const onCancel = () => { setForm(original); setError(''); };
+
+  const rules = [
+    { label: `At least ${MIN_PASSWORD} characters`, ok: password.length >= MIN_PASSWORD },
+    { label: 'Both passwords match', ok: password.length > 0 && password === confirm },
+  ];
+  const pwValid = rules.every((r) => r.ok);
+
+  const onPassword = async (e) => {
+    e.preventDefault();
+    setPwError('');
+    if (!pwValid) { setPwError('Meet all password rules before saving.'); return; }
+    setPwSaving(true);
+    try {
+      await saveProfile({ ...original, password });
+      setPassword(''); setConfirm('');
+      toast.success('Password updated');
+    } catch (err) {
+      setPwError(err.message);
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
+  const batchName = user.StudentBatch?.batch_name;
+  const department = user.StudentBatch?.department || user.department?.name || user.department;
+  const showBatch = !!(batchName || (department && typeof department === 'string'));
 
   return (
-    <div className={styles.profileWrapper}>
-      <div className={styles.profileHeader}>
-        <div className={styles.profileAvatar}>
-          {user.name?.charAt(0)?.toUpperCase()}
-        </div>
+    <div className={styles.page}>
+      <PageHeader title="My profile" />
 
-        <div>
-          {/* Badges Display */}
-          <div style={{ display: 'flex', gap: '5px', marginBottom: '5px' }}>
-            {user.badges && user.badges.map((badge, idx) => (
-              <span key={idx} style={{ background: '#FFD700', color: '#000', padding: '2px 8px', borderRadius: '10px', fontSize: '0.7rem', fontWeight: 'bold' }}>
-                {badge}
-              </span>
-            ))}
-            {user.has_donated && (
-              <span style={{ background: '#C00000', color: '#fff', padding: '2px 8px', borderRadius: '10px', fontSize: '0.7rem', fontWeight: 'bold' }}>
-                🩸 Donor
-              </span>
-            )}
+      <Card className={styles.header}>
+        <span className={styles.avatar} aria-hidden="true">{initials(user.name)}</span>
+        <div className={styles.headInfo}>
+          <h2 className={styles.name}>{user.name}</h2>
+          <p className={styles.meta}>{roleLabel(user.role)}</p>
+          <p className={styles.email}>{user.email}</p>
+          {((user.badges && user.badges.length > 0) || user.has_donated) && (
+            <ul className={styles.badges} aria-label="Badges">
+              {user.badges && user.badges.map((b, i) => (
+                <li key={i} className={styles.badge}><Award size={14} aria-hidden="true" />{b}</li>
+              ))}
+              {user.has_donated && <li className={`${styles.badge} ${styles.donor}`}><Droplet size={14} aria-hidden="true" />Donor</li>}
+            </ul>
+          )}
+        </div>
+      </Card>
+
+      <Card as="section" aria-labelledby="pd-h" className={styles.card}>
+        <h2 id="pd-h" className={styles.cardTitle}>Personal details</h2>
+        <form onSubmit={onSave} noValidate className={styles.form}>
+          {error && <ErrorState message={error} />}
+          <Field label="Name" required name="name" autoComplete="name" value={form.name} onChange={set('name')} />
+          <div className={styles.grid}>
+            <Field label="Email" type="email" value={user.email || ''} readOnly hint="Email cannot be changed here." />
+            <Field label="Phone" type="tel" name="phone_number" autoComplete="tel" value={form.phone_number} onChange={set('phone_number')} />
+            <Field as="select" label="Blood group" name="blood_group" value={form.blood_group} onChange={set('blood_group')}>
+              <option value="">Select</option>
+              {BLOOD_GROUPS.map((bg) => <option key={bg} value={bg}>{bg}</option>)}
+            </Field>
+            <Field as="select" label="Gender" name="gender" value={form.gender} onChange={set('gender')}>
+              <option value="">Select</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="other">Other</option>
+            </Field>
+            <Field label="Height (cm)" type="number" inputMode="numeric" name="height" value={form.height} onChange={set('height')} />
+            <Field label="Weight (kg)" type="number" inputMode="numeric" name="weight" value={form.weight} onChange={set('weight')} />
+            <Field label="Student ID" name="student_id" value={form.student_id} onChange={set('student_id')} />
           </div>
-
-          <h1 className={styles.profileName}>{user.name}</h1>
-          <p className={styles.profileTagline}>{user.role}</p>
-        </div>
-
-        <button
-          className={styles.editButton}
-          onClick={() => setIsEditing(!isEditing)}
-          style={{ marginLeft: 'auto', padding: '10px 20px', background: '#333', color: '#fff', border: 'none', borderRadius: '5px', cursor: 'pointer' }}
-        >
-          {isEditing ? "Cancel" : "Edit Profile"}
-        </button>
-      </div>
-
-      <div className={styles.profileCard}>
-        {error && <div style={{ color: 'red', marginBottom: '10px' }}>{error}</div>}
-        {success && <div style={{ color: 'green', marginBottom: '10px' }}>{success}</div>}
-
-        {!isEditing ? (
-          <>
-            <h2 className={styles.sectionTitle}>Personal Information</h2>
-            <div className={styles.grid}>
-              <div className={styles.infoBox}><label>Name</label><p>{user.name}</p></div>
-              <div className={styles.infoBox}><label>Email</label><p>{user.email}</p></div>
-              <div className={styles.infoBox}><label>Phone</label><p>{user.phone_number}</p></div>
-              <div className={styles.infoBox}><label>Blood Group</label><p>{user.blood_group || "-"}</p></div>
-              <div className={styles.infoBox}><label>Height</label><p>{user.height ? `${user.height} cm` : "-"}</p></div>
-              <div className={styles.infoBox}><label>Weight</label><p>{user.weight ? `${user.weight} kg` : "-"}</p></div>
-              <div className={styles.infoBox}><label>Gender</label><p>{user.gender || "-"}</p></div>
-              <div className={styles.infoBox}><label>Student ID</label><p>{user.student_id || "-"}</p></div>
-              <div className={styles.infoBox}><label>Address</label><p>{user.address || "-"}</p></div>
+          <Field as="textarea" label="Address" name="address" rows={3} value={form.address} onChange={set('address')} />
+          {dirty && (
+            <div className={styles.actions}>
+              <Button type="submit" loading={saving}>{saving ? 'Saving…' : 'Save changes'}</Button>
+              <Button variant="secondary" onClick={onCancel} disabled={saving}>Cancel</Button>
             </div>
+          )}
+        </form>
+      </Card>
 
-            {user.role === "student" && user.StudentBatch && (
-              <>
-                <hr className={styles.divider} />
-                <h2 className={styles.sectionTitle}>Academic Information</h2>
-                <div className={styles.grid}>
-                  <div className={styles.infoBox}><label>Batch</label><p>{user.StudentBatch.batch_name}</p></div>
-                </div>
-              </>
-            )}
-          </>
-        ) : (
-          <form onSubmit={handleSubmit} className={styles.editForm}>
-            <h2 className={styles.sectionTitle}>Edit Profile</h2>
+      {showBatch && (
+        <Card as="section" aria-labelledby="bd-h" className={styles.card}>
+          <h2 id="bd-h" className={styles.cardTitle}>Batch and department</h2>
+          <dl className={styles.dl}>
+            <div><dt>Batch</dt><dd>{batchName || '—'}</dd></div>
+            <div><dt>Department</dt><dd>{typeof department === 'string' ? department : '—'}</dd></div>
+          </dl>
+        </Card>
+      )}
 
-            <div className={styles.formGroup}>
-              <label>Name</label>
-              <input name="name" value={formData.name} onChange={handleChange} className={styles.input} />
-            </div>
-
-            <div className={styles.grid}>
-              <div className={styles.formGroup}>
-                <label>Phone</label>
-                <input name="phone_number" value={formData.phone_number} onChange={handleChange} className={styles.input} />
-              </div>
-              <div className={styles.formGroup}>
-                <label>Blood Group</label>
-                <select name="blood_group" value={formData.blood_group} onChange={handleChange} className={styles.input}>
-                  <option value="">Select</option>
-                  {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map(bg => (
-                    <option key={bg} value={bg}>{bg}</option>
-                  ))}
-                </select>
-              </div>
-              <div className={styles.formGroup}>
-                <label>Height (cm)</label>
-                <input type="number" name="height" value={formData.height} onChange={handleChange} className={styles.input} />
-              </div>
-              <div className={styles.formGroup}>
-                <label>Weight (kg)</label>
-                <input type="number" name="weight" value={formData.weight} onChange={handleChange} className={styles.input} />
-              </div>
-              <div className={styles.formGroup}>
-                <label>Gender</label>
-                <select name="gender" value={formData.gender} onChange={handleChange} className={styles.input}>
-                  <option value="">Select</option>
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div className={styles.formGroup}>
-                <label>Student ID</label>
-                <input name="student_id" value={formData.student_id} onChange={handleChange} className={styles.input} />
-              </div>
-            </div>
-
-            <div className={styles.formGroup}>
-              <label>Address</label>
-              <textarea name="address" value={formData.address} onChange={handleChange} className={styles.input} rows="3" />
-            </div>
-
-            <div className={styles.formGroup} style={{ marginTop: '20px', borderTop: '1px solid #eee', paddingTop: '20px' }}>
-              <label>Change Password (leave blank to keep current)</label>
-              <input type="password" name="password" value={formData.password} onChange={handleChange} className={styles.input} placeholder="New Password" />
-            </div>
-
-            <button type="submit" disabled={loading} className={styles.saveButton} style={{ marginTop: '20px', padding: '10px 20px', background: '#C00000', color: '#fff', border: 'none', borderRadius: '5px', cursor: 'pointer', opacity: loading ? 0.7 : 1 }}>
-              {loading ? "Saving..." : "Save Changes"}
-            </button>
-          </form>
-        )}
-      </div>
+      <Card as="section" aria-labelledby="sec-h" className={styles.card}>
+        <h2 id="sec-h" className={styles.cardTitle}>Security</h2>
+        <form onSubmit={onPassword} noValidate className={styles.form}>
+          {pwError && <ErrorState message={pwError} />}
+          <div className={styles.grid}>
+            <Field label="New password" type="password" autoComplete="new-password" value={password}
+              rules={rules} onChange={(e) => setPassword(e.target.value)} />
+            <Field label="Confirm new password" type="password" autoComplete="new-password" value={confirm}
+              onChange={(e) => setConfirm(e.target.value)} />
+          </div>
+          <div className={styles.actions}>
+            <Button type="submit" variant="secondary" loading={pwSaving} disabled={!password}>
+              {pwSaving ? 'Updating…' : 'Change password'}
+            </Button>
+          </div>
+        </form>
+      </Card>
     </div>
   );
 };

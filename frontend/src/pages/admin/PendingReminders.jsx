@@ -1,123 +1,95 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Mail, CheckCircle } from 'lucide-react';
 import api from '../../services/api';
-import styles from './UserManagement.module.css'; // Reusing UserManagement styles for consistency
-import Button from '../common/Button';
-import { Mail, CheckCircle, AlertCircle } from 'lucide-react';
-import { showSuccess, showError, showConfirm } from '../../utils/swalUtils';
+import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmationContext';
+import { PageHeader, DataTable, EmptyState, ErrorState, Button, StatusBadge } from '../../components/ui';
+import styles from './PendingReminders.module.css';
 
 const PendingReminders = () => {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [reminders, setReminders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState(null);
 
-  const fetchReminders = async () => {
+  const fetchReminders = useCallback(async () => {
     try {
       setIsLoading(true);
+      setError(null);
       const res = await api.get('/admin/pending-reminders');
       setReminders(res.data);
     } catch (err) {
-      console.error("Fetch Error:", err);
-      showError("Error", "Failed to fetch pending reminders");
+      console.error('Fetch Error:', err);
+      setError(err.response?.data?.message || 'Failed to fetch pending reminders.');
     } finally {
       setIsLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchReminders();
   }, []);
+
+  useEffect(() => { fetchReminders(); }, [fetchReminders]);
 
   const handleSendReminders = async () => {
     if (reminders.length === 0) {
-      return showError("No Reminders", "There are no pending reminders to send.");
+      toast.info('There are no pending reminders to send.', 'No reminders');
+      return;
     }
-
-    const confirmed = await showConfirm(
-      "Send Reminders?",
-      `Are you sure you want to email ${reminders.length} faculty admin(s)?`,
-      "Yes, Send"
-    );
-
+    const confirmed = await confirm({
+      title: 'Send reminders?',
+      message: `Email ${reminders.length} faculty admin${reminders.length === 1 ? '' : 's'} about their pending certificates? Emails cannot be recalled once sent.`,
+      confirmText: `Send ${reminders.length} email${reminders.length === 1 ? '' : 's'}`,
+      type: 'primary',
+    });
     if (!confirmed) return;
-
     try {
       setIsSending(true);
       const res = await api.post('/admin/pending-reminders/send', { reminders });
-      showSuccess("Success", res.data.message);
-      fetchReminders(); // Re-fetch to verify state if needed, though they are still pending
+      toast.success(res.data.message, 'Reminders sent');
+      fetchReminders();
     } catch (err) {
-      showError("Failed", err.response?.data?.message || err.message);
+      toast.error(err.response?.data?.message || err.message, 'Sending failed');
     } finally {
       setIsSending(false);
     }
   };
 
-  return (
-    <div className={styles.pageContainer}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h1 className={styles.pageTitle} style={{ margin: 0 }}>Pending Certificates Reminders</h1>
-        <Button 
-          onClick={handleSendReminders} 
-          disabled={isSending || reminders.length === 0}
-          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-        >
-          <Mail size={18} />
-          {isSending ? 'Sending...' : 'Send Reminders to All'}
-        </Button>
-      </div>
+  const rows = useMemo(() => reminders.map(r => ({
+    ...r,
+    name: r.facultyDetails?.name || '',
+    email: r.facultyDetails?.email || '',
+    deptBatch: `${r.departmentName} - ${r.batchName}`,
+    pendingCount: r.pendingDonations.length,
+  })), [reminders]);
 
-      <div className={styles.listContainer}>
-        {isLoading ? (
-          <p style={{ padding: '2rem' }}>Loading pending reminders...</p>
-        ) : reminders.length === 0 ? (
-          <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>
-            <CheckCircle size={48} color="#16a34a" style={{ marginBottom: '1rem' }} />
-            <h3>All Caught Up!</h3>
-            <p>There are no pending donation certificates waiting for faculty approval.</p>
-          </div>
-        ) : (
-          <table className={styles.adminTable}>
-            <thead>
-              <tr>
-                <th>Faculty Admin</th>
-                <th>Department / Batch</th>
-                <th>Pending Approvals</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reminders.map((reminder) => (
-                <tr key={reminder.facultyId}>
-                  <td>
-                    <strong>{reminder.facultyDetails?.name}</strong>
-                    <br />
-                    <span style={{ fontSize: '0.85rem', color: '#666' }}>{reminder.facultyDetails?.email}</span>
-                  </td>
-                  <td>
-                    {reminder.departmentName} - {reminder.batchName}
-                  </td>
-                  <td>
-                    <span style={{ 
-                      background: '#fef08a', 
-                      color: '#b45309', 
-                      padding: '4px 12px', 
-                      borderRadius: '12px',
-                      fontWeight: 'bold'
-                    }}>
-                      {reminder.pendingDonations.length} Pending
-                    </span>
-                  </td>
-                  <td>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#b91c1c' }}>
-                      <AlertCircle size={16} /> Needs Action
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+  const columns = [
+    { key: 'name', header: 'Faculty admin', render: r => (<div><strong>{r.name}</strong><div className={styles.sub}>{r.email}</div></div>) },
+    { key: 'deptBatch', header: 'Department / batch' },
+    { key: 'pendingCount', header: 'Pending approvals', render: r => <StatusBadge status="pending" label={`${r.pendingCount} pending`} /> },
+  ];
+
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        title="Pending certificate reminders"
+        description="Faculty admins with donation certificates still awaiting approval."
+        actions={
+          <Button onClick={handleSendReminders} loading={isSending} disabled={reminders.length === 0}>
+            <Mail size={18} aria-hidden="true" />Send reminders to all
+          </Button>
+        }
+      />
+      {error && <ErrorState message={error} onRetry={fetchReminders} />}
+      <DataTable
+        caption="Pending certificate reminders"
+        columns={columns}
+        rows={rows}
+        rowKey="facultyId"
+        loading={isLoading}
+        searchKeys={['name', 'email', 'deptBatch']}
+        pageSize={10}
+        empty={<EmptyState icon={CheckCircle} title="All caught up">There are no pending donation certificates waiting for faculty approval.</EmptyState>}
+      />
     </div>
   );
 };

@@ -1,202 +1,121 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { History as HistoryIcon, Eye } from 'lucide-react';
 import { getAdminHistory, getFacultyHistory } from '../../services/historyService';
 import { useAuth } from '../../hooks/useAuth';
+import { PageHeader, Tabs, DataTable, EmptyState, ErrorState, Button, Modal, StatusBadge, formatDate } from '../../components/ui';
 import styles from './History.module.css';
-import Spinner from '../common/Spinner';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 
 const History = () => {
   const { user } = useAuth();
   const [data, setData] = useState({ requests: [], camps: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState('requests'); // 'requests' or 'camps'
-  
-  // Expanded rows state
-  const [expandedRows, setExpandedRows] = useState({});
+  const [activeTab, setActiveTab] = useState('requests');
+  const [detail, setDetail] = useState(null); // { kind, item }
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        let result;
-        if (user.role === 'admin' || user.role === 'super_admin') {
-          result = await getAdminHistory();
-        } else if (user.role === 'faculty_admin') {
-          result = await getFacultyHistory();
-        }
-        setData(result);
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      let result;
+      if (user.role === 'admin' || user.role === 'super_admin') {
+        result = await getAdminHistory();
+      } else if (user.role === 'faculty_admin') {
+        result = await getFacultyHistory();
       }
-    };
-    fetchData();
+      if (result) setData(result);
+    } catch (err) {
+      setError(err.message || 'Failed to load history.');
+    } finally {
+      setLoading(false);
+    }
   }, [user.role]);
 
-  const toggleRow = (id) => {
-    setExpandedRows(prev => ({ ...prev, [id]: !prev[id] }));
-  };
+  useEffect(() => { fetchData(); }, [fetchData]);
 
-  const formatDate = (date) => new Date(date).toLocaleDateString('en-IN');
+  const closeDetail = useCallback(() => setDetail(null), []);
 
-  if (loading) return <Spinner />;
-  if (error) return <div className="message-error">{error}</div>;
+  const requestRows = useMemo(() => data.requests.map(r => ({
+    ...r, date: formatDate(r.createdAt), count: r.RequestResponses?.length || 0,
+  })), [data.requests]);
+  const campRows = useMemo(() => data.camps.map(c => ({
+    ...c, date: formatDate(c.camp_date), count: c.Donations?.length || 0,
+  })), [data.camps]);
+
+  const isRequests = activeTab === 'requests';
+  const columns = isRequests ? [
+    { key: 'date', header: 'Date' },
+    { key: 'patient_name', header: 'Patient' },
+    { key: 'hospital_name', header: 'Hospital' },
+    { key: 'count', header: 'Responders' },
+  ] : [
+    { key: 'date', header: 'Date' },
+    { key: 'title', header: 'Title' },
+    { key: 'location', header: 'Location' },
+    { key: 'count', header: 'Donors' },
+  ];
+
+  const tabs = [
+    { value: 'requests', label: 'Blood requests', count: data.requests.length },
+    { value: 'camps', label: 'Donation camps', count: data.camps.length },
+  ];
+
+  const peopleSrc = detail ? (detail.kind === 'requests' ? detail.item.RequestResponses : detail.item.Donations) : null;
+  const people = peopleSrc || [];
 
   return (
     <div className={styles.pageContainer}>
-      <h1 className={styles.pageTitle}>
-        {user.role === 'faculty_admin' ? 'Batch Participation History' : 'System History Log'}
-      </h1>
+      <PageHeader
+        title={user.role === 'faculty_admin' ? 'Batch participation history' : 'System history log'}
+        description="Past blood requests and donation camps with who took part."
+      />
+      {error && <ErrorState message={error} onRetry={fetchData} />}
+      <Tabs label="History type" tabs={tabs} value={activeTab} onChange={setActiveTab} />
 
-      <div className={styles.tabContainer}>
-        <button 
-          className={`${styles.tabButton} ${activeTab === 'requests' ? styles.activeTab : ''}`}
-          onClick={() => setActiveTab('requests')}
-        >
-          Blood Requests ({data.requests.length})
-        </button>
-        <button 
-          className={`${styles.tabButton} ${activeTab === 'camps' ? styles.activeTab : ''}`}
-          onClick={() => setActiveTab('camps')}
-        >
-          Donation Camps ({data.camps.length})
-        </button>
-      </div>
-
-      <div className={styles.tableCard}>
-        {activeTab === 'requests' ? (
-          // --- REQUESTS TABLE ---
-          <table className={styles.historyTable}>
-            <thead>
-              <tr>
-                <th style={{width: '50px'}}></th>
-                <th>Date</th>
-                <th>Patient</th>
-                <th>Hospital</th>
-                <th>Participants</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.requests.map(req => (
-                <React.Fragment key={req.id}>
-                  <tr onClick={() => toggleRow(req.id)} style={{cursor: 'pointer'}}>
-                    <td>
-                      {expandedRows[req.id] ? <ChevronDown size={20}/> : <ChevronRight size={20}/>}
-                    </td>
-                    <td>{formatDate(req.createdAt)}</td>
-                    <td>{req.patient_name}</td>
-                    <td>{req.hospital_name}</td>
-                    <td>
-                      <strong>{req.RequestResponses?.length || 0}</strong> Responders
-                    </td>
-                  </tr>
-                  {expandedRows[req.id] && (
-                    <tr className={styles.expandRow}>
-                      <td colSpan="5">
-                        <div style={{padding: '0 1rem 1rem 3rem'}}>
-                          <h4>Responders List:</h4>
-                          {req.RequestResponses && req.RequestResponses.length > 0 ? (
-                            <table className={styles.subTable}>
-                              <thead>
-                                <tr>
-                                  <th>Name</th>
-                                  <th>Email</th>
-                                  <th>Phone</th>
-                                  <th>Response Date</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {req.RequestResponses.map(res => (
-                                  <tr key={res.id}>
-                                    <td>{res.User.name}</td>
-                                    <td>{res.User.email}</td>
-                                    <td>{res.User.phone_number}</td>
-                                    <td>{formatDate(res.createdAt)}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          ) : <p className={styles.emptyMessage}>No responders found.</p>}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </React.Fragment>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          // --- CAMPS TABLE ---
-          <table className={styles.historyTable}>
-            <thead>
-              <tr>
-                <th style={{width: '50px'}}></th>
-                <th>Date</th>
-                <th>Title</th>
-                <th>Location</th>
-                <th>Donors</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.camps.map(camp => (
-                <React.Fragment key={camp.id}>
-                  <tr onClick={() => toggleRow(camp.id)} style={{cursor: 'pointer'}}>
-                    <td>
-                      {expandedRows[camp.id] ? <ChevronDown size={20}/> : <ChevronRight size={20}/>}
-                    </td>
-                    <td>{formatDate(camp.camp_date)}</td>
-                    <td>{camp.title}</td>
-                    <td>{camp.location}</td>
-                    <td>
-                      <strong>{camp.Donations?.length || 0}</strong> Donors
-                    </td>
-                  </tr>
-                  {expandedRows[camp.id] && (
-                    <tr className={styles.expandRow}>
-                      <td colSpan="5">
-                        <div style={{padding: '0 1rem 1rem 3rem'}}>
-                          <h4>Donor List:</h4>
-                          {camp.Donations && camp.Donations.length > 0 ? (
-                            <table className={styles.subTable}>
-                              <thead>
-                                <tr>
-                                  <th>Name</th>
-                                  <th>Email</th>
-                                  <th>Phone</th>
-                                  <th>Status</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {camp.Donations.map(don => (
-                                  <tr key={don.id}>
-                                    <td>{don.User.name}</td>
-                                    <td>{don.User.email}</td>
-                                    <td>{don.User.phone_number}</td>
-                                    <td>
-                                      <span style={{
-                                        color: don.status === 'approved' ? 'green' : 'orange',
-                                        fontWeight: 'bold',
-                                        textTransform: 'capitalize'
-                                      }}>
-                                        {don.status}
-                                      </span>
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          ) : <p className={styles.emptyMessage}>No donors found.</p>}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </React.Fragment>
-              ))}
-            </tbody>
-          </table>
+      <DataTable
+        caption={isRequests ? 'Blood request history' : 'Donation camp history'}
+        columns={columns}
+        rows={isRequests ? requestRows : campRows}
+        loading={loading}
+        searchKeys={isRequests ? ['patient_name', 'hospital_name', 'date'] : ['title', 'location', 'date']}
+        pageSize={10}
+        actions={item => (
+          <Button size="sm" variant="secondary" aria-label={`View ${isRequests ? 'responders' : 'donors'} for ${isRequests ? item.patient_name : item.title}`}
+            onClick={() => setDetail({ kind: activeTab, item })}>
+            <Eye size={16} aria-hidden="true" />View
+          </Button>
         )}
-      </div>
+        empty={<EmptyState icon={HistoryIcon} title="No history yet">{isRequests ? 'Closed blood requests will appear here.' : 'Completed camps will appear here.'}</EmptyState>}
+      />
+
+      {detail && (
+        <Modal
+          title={detail.kind === 'requests' ? `Responders: ${detail.item.patient_name}` : `Donors: ${detail.item.title}`}
+          onClose={closeDetail}
+          footer={<Button variant="secondary" onClick={closeDetail}>Close</Button>}
+        >
+          {people.length === 0 ? (
+            <p className={styles.emptyMessage}>{detail.kind === 'requests' ? 'No responders found.' : 'No donors found.'}</p>
+          ) : (
+            <ul className={styles.people}>
+              {people.map(p => (
+                <li key={p.id} className={styles.person}>
+                  <div className={styles.personMain}>
+                    <strong>{p.User?.name}</strong>
+                    <span className={styles.sub}>{p.User?.email}</span>
+                    <span className={styles.sub}>{p.User?.phone_number}</span>
+                  </div>
+                  <div className={styles.personSide}>
+                    {detail.kind === 'requests'
+                      ? <span className={styles.sub}>{formatDate(p.createdAt)}</span>
+                      : <StatusBadge status={p.status} />}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Modal>
+      )}
     </div>
   );
 };

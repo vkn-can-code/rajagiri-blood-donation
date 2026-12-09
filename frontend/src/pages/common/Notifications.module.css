@@ -1,70 +1,18 @@
-.pageContainer {
-  padding: 2rem;
-  max-width: 800px;
-  margin: 0 auto;
-}
-
-.pageTitle {
-  font-size: 2rem;
-  margin-bottom: 2rem;
-  color: #1f2937;
-}
-
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.notificationItem {
-  background: white;
-  padding: 1.5rem;
-  border-radius: 12px;
-  border: 1px solid #e0e0e0;
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  cursor: pointer;
-  transition: all 0.2s;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-}
-
-.notificationItem:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0,0,0,0.05);
-}
-
-.unread {
-  border-left: 4px solid var(--primary); /* Green border for unread */
-  background-color: #f0fdf4;
-}
-
-.read {
-  opacity: 0.7;
-}
-
-.icon {
-  font-size: 1.5rem;
-}
-
-.content {
-  flex: 1;
-}
-
-.message {
-  margin: 0 0 0.5rem 0;
-  font-size: 1rem;
-  color: #333;
-  line-height: 1.5;
-}
-
-.date {
-  font-size: 0.85rem;
-  color: #6b7280;
-}
-
-.dot {
-  color: var(--primary);
-  font-size: 2rem;
-  line-height: 0.5;
+.pageContainer { max-width: 800px; margin: 0 auto; display: grid; gap: var(--sp-4); min-width: 0; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.item { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--r-md); min-width: 0; }
+.unread { border-left: 4px solid var(--brand-600); background: var(--brand-50); }
+.icon { flex: none; display: inline-flex; color: var(--info-700); }
+.success .icon { color: var(--success-700); }
+.warning .icon { color: var(--warning-700); }
+.content { flex: 1; min-width: 0; }
+.message { margin: 0; font-size: var(--fs-body); color: var(--ink-900); overflow-wrap: anywhere; }
+.unread .message { font-weight: 600; }
+.date { font-size: var(--fs-sm); color: var(--ink-500); }
+.readLabel { flex: none; font-size: var(--fs-sm); color: var(--ink-500); }
+.markBtn { flex: none; min-height: 44px; padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-card); color: var(--ink-900); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+@media (max-width: 479px) {
+  .item { flex-wrap: wrap; }
+  .content { flex-basis: calc(100% - 44px); }
+  .markBtn { width: 100%; }
 }

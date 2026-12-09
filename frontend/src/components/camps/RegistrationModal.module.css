@@ -1,0 +1,14 @@
+.intro { margin: 0 0 var(--sp-3); color: var(--ink-500); }
+.progress { margin: 0 0 var(--sp-4); font-size: var(--fs-sm); font-weight: 600; color: var(--brand-700); }
+.form { display: grid; gap: var(--sp-4); }
+.q { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--sp-2); }
+.legend { padding: 0; font-weight: 600; color: var(--ink-900); overflow-wrap: anywhere; margin-bottom: var(--sp-2); }
+.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line-strong); border-radius: var(--r-md); overflow: hidden; }
+.opt { position: relative; display: block; }
+.opt + .opt { border-left: 1px solid var(--line-strong); }
+.radio { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.optText { display: flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 600; color: var(--ink-700); background: var(--bg-card); }
+.radio:checked + .optText { background: var(--brand-600); color: var(--bg-card); }
+.radio:focus-visible + .optText { outline: 3px solid var(--brand-500); outline-offset: -3px; }
+.invalid .seg { border-color: var(--danger-700); }
+.error { margin: 0; font-size: var(--fs-sm); color: var(--danger-700); font-weight: 500; }

@@ -1,33 +1,30 @@
 // src/pages/faculty/MyClass.jsx
-
 import React, { useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { Search, Trash2, BarChart3, UploadCloud, Users } from 'lucide-react';
 import {
-  getMyClass,
-  addStudentToClass,
-  removeStudentFromClass,
-  importStudents
+  getMyClass, addStudentToClass, removeStudentFromClass, importStudents,
 } from '../../services/facultyService';
+import { useToast } from '../../context/ToastContext';
+import {
+  PageHeader, Card, Button, Field, Tabs, Modal, DataTable, EmptyState, ErrorState, Skeleton, StatusBadge, initials,
+} from '../../components/ui';
 import styles from './MyClass.module.css';
-import Button from '../common/Button';
-import { UserPlus, FileSpreadsheet, Trash2, Users, Search, ChevronRight, Upload, ChevronLeft, AlertCircle } from 'lucide-react';
-import Spinner from '../common/Spinner';
 
 const MyClass = () => {
   const { search } = useLocation();
   const navigate = useNavigate();
-  const params = new URLSearchParams(search);
-  const initialTab = params.get('tab') === 'import' ? 'import' : 'manual';
+  const toast = useToast();
+  const initialTab = new URLSearchParams(search).get('tab') === 'import' ? 'import' : 'manual';
 
-  const [batch, setBatch] = useState(null); // The display batch metadata
-  const [allBatches, setAllBatches] = useState([]); // All authorized batches
+  const [batch, setBatch] = useState(null);
+  const [allBatches, setAllBatches] = useState([]);
   const [students, setStudents] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [message, setMessage] = useState(null);
+  const [formError, setFormError] = useState('');
   const [activeTab, setActiveTab] = useState(initialTab);
 
-  // Pagination & Search & Batch State
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -35,21 +32,17 @@ const MyClass = () => {
   const [selectedBatchId, setSelectedBatchId] = useState('all');
   const [pagination, setPagination] = useState({ totalItems: 0, totalPages: 0 });
 
-  // Manual Form State
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newPassword, setNewPassword] = useState('');
-
-  // Import State
   const [importFile, setImportFile] = useState(null);
+  const [formBatchId, setFormBatchId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState(null);
 
-  // Debounce search effect
   useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedSearch(searchTerm);
-      setPage(1); // Reset to page 1 on new search
-    }, 500);
+    const handler = setTimeout(() => { setDebouncedSearch(searchTerm); setPage(1); }, 500);
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
@@ -60,12 +53,9 @@ const MyClass = () => {
       const data = await getMyClass(page, limit, debouncedSearch, selectedBatchId);
       setBatch(data.batch);
       setAllBatches(data.allBatches || []);
-      
-      // If backend overrides selectedBatchId (e.g. only 1 batch exists), update it silently
       if (data.selectedBatchId && data.selectedBatchId !== selectedBatchId && selectedBatchId === 'all') {
-         setSelectedBatchId(data.selectedBatchId.toString());
+        setSelectedBatchId(data.selectedBatchId.toString());
       }
-
       setStudents(data.students);
       setPagination(data.pagination);
     } catch (err) {
@@ -75,364 +65,210 @@ const MyClass = () => {
     }
   }, [page, limit, debouncedSearch, selectedBatchId]);
 
-  useEffect(() => {
-    fetchMyClass();
-  }, [fetchMyClass]);
+  useEffect(() => { fetchMyClass(); }, [fetchMyClass]);
 
-  // Form specific target batch
-  const [formBatchId, setFormBatchId] = useState('');
+  useEffect(() => { if (selectedBatchId !== 'all') setFormBatchId(selectedBatchId); }, [selectedBatchId]);
 
-  // Synchronize formBatchId with selectedBatchId if it's a specific batch
-  useEffect(() => {
-    if (selectedBatchId !== 'all') {
-      setFormBatchId(selectedBatchId);
-    }
-  }, [selectedBatchId]);
+  const pickBatch = (id) => { setSelectedBatchId(String(id)); setPage(1); };
 
-  // Handle batch selection change
-  const handleBatchChange = (e) => {
-    setSelectedBatchId(e.target.value);
-    setPage(1); // Reset to page 1 when changing batch
-  };
+  const targetBatch = () => (allBatches.length === 1 ? allBatches[0].id : formBatchId);
 
-  // --- Handlers ---
   const handleAddStudent = async (e) => {
     e.preventDefault();
-    const targetBatchId = allBatches.length === 1 ? allBatches[0].id : formBatchId;
-    if (!targetBatchId) return setError("Please select a target batch for the student.");
-    setError(null); setMessage(null);
+    const target = targetBatch();
+    if (!target) return setFormError('Please select a target batch for the student.');
+    setFormError('');
     try {
+      setBusy(true);
       const result = await addStudentToClass({
-        name: newName,
-        email: newEmail,
-        phone_number: newPhone,
-        password: newPassword,
-        batch_id: targetBatchId
+        name: newName, email: newEmail, phone_number: newPhone, password: newPassword, batch_id: target,
       });
-      setMessage(result.message);
+      toast.success(result.message || 'Student added');
       setNewName(''); setNewEmail(''); setNewPhone(''); setNewPassword('');
       fetchMyClass();
     } catch (err) {
-      setError(err.message);
+      setFormError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleBulkImport = async (e) => {
     e.preventDefault();
-    const targetBatchId = allBatches.length === 1 ? allBatches[0].id : formBatchId;
-    if (!targetBatchId) return setError("Please select a target batch for the import.");
-    if (!importFile) return setError("Please select a CSV file.");
-
+    const target = targetBatch();
+    if (!target) return setFormError('Please select a target batch for the import.');
+    if (!importFile) return setFormError('Please select a CSV file.');
+    setFormError('');
     const formData = new FormData();
     formData.append('file', importFile);
-    formData.append('batch_id', targetBatchId);
-
+    formData.append('batch_id', target);
     try {
+      setBusy(true);
       const res = await importStudents(formData);
-      setMessage(res.message);
+      toast.success(res.message || 'Roster imported');
       setImportFile(null);
       fetchMyClass();
     } catch (err) {
-      setError(err.message);
+      setFormError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleRemoveStudent = async (studentId) => {
-    if (!window.confirm('Remove this student from class?')) return;
+  const confirmRemove = async () => {
+    const s = removing;
     try {
-      const result = await removeStudentFromClass(studentId);
-      setMessage(result.message);
+      setBusy(true);
+      const result = await removeStudentFromClass(s.id);
+      toast.success(result.message || 'Student removed');
+      setRemoving(null);
       fetchMyClass();
     } catch (err) {
-      setError(err.message);
+      setRemoving(null);
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
-  // Helper for Avatar
-  const getInitials = (name) => {
-    return name ? name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'ST';
-  };
+  const batchSelect = allBatches.length > 1 && (
+    <Field as="select" label="Target batch" required value={formBatchId} onChange={(e) => setFormBatchId(e.target.value)}>
+      <option value="">Select a batch…</option>
+      {allBatches.map((b) => <option key={b.id} value={b.id}>{b.batch_name}</option>)}
+    </Field>
+  );
 
-  if (isLoading && !batch) return <div style={{ marginTop: '5rem' }}><Spinner /></div>;
+  const columns = [
+    {
+      key: 'name', header: 'Student',
+      render: (s) => (
+        <span className={styles.person}>
+          <span className={styles.avatar} aria-hidden="true">{initials(s.name)}</span>
+          <span className={styles.personText}><strong>{s.name}</strong><span>ID #{s.id}</span></span>
+        </span>
+      ),
+    },
+    {
+      key: 'email', header: 'Contact',
+      render: (s) => <span className={styles.contact}>{s.email}<br />{s.phone_number}</span>,
+    },
+    {
+      key: 'batch', header: 'Batch',
+      render: (s) => <StatusBadge status="info" label={s.StudentBatch ? s.StudentBatch.batch_name : 'Assigned'} />,
+    },
+  ];
 
-  const isAllBatches = selectedBatchId === 'all';
+  if (isLoading && !batch) return <div className={styles.page}><Skeleton height={80} /><Skeleton height={320} /></div>;
 
   return (
-    <div className={styles.pageContainer}>
+    <div className={styles.page}>
+      <PageHeader title="My class" description="Manage your roster, add students and import batches." />
 
-      {/* HEADER */}
-      <div className={styles.headerCluster}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', width: '100%', flexWrap: 'wrap', gap: '1rem' }}>
-          <div>
-            <h1 className={styles.pageTitle}>Class Management</h1>
-            <div className={styles.subTitle}>Manage roster, add students, and track attendance.</div>
+      {batch && (
+        <Card className={styles.batchCard}>
+          <h2 className={styles.batchName}>{batch.batch_name}</h2>
+          <p className={styles.batchDetails}>
+            {batch.department || 'Department view'}{batch.current_semester ? ` · Semester ${batch.current_semester}` : ''}
+          </p>
+        </Card>
+      )}
+
+      {error && <ErrorState message={error} onRetry={fetchMyClass} />}
+
+      <div className={styles.grid}>
+        <Card as="section" aria-label="Add students" className={styles.formCard}>
+          <Tabs label="Add students" value={activeTab} onChange={(v) => { setActiveTab(v); setFormError(''); }}
+            tabs={[{ value: 'manual', label: 'Add manually' }, { value: 'import', label: 'Import CSV' }]} />
+          <div className={styles.formBody}>
+            {formError && <ErrorState message={formError} />}
+            {activeTab === 'manual' ? (
+              <form onSubmit={handleAddStudent} className={styles.form}>
+                {batchSelect}
+                <Field label="Full name" required value={newName} onChange={(e) => setNewName(e.target.value)} />
+                <Field label="Email address" type="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
+                <Field label="Phone number" type="tel" required value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
+                <Field label="Default password" type="password" required minLength={6} autoComplete="new-password"
+                  hint="At least 6 characters." value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                <Button type="submit" block loading={busy}>Add student</Button>
+              </form>
+            ) : (
+              <form onSubmit={handleBulkImport} className={styles.form}>
+                {batchSelect}
+                <div className={styles.drop}>
+                  <UploadCloud size={28} aria-hidden="true" />
+                  <Field label="CSV file" type="file" accept=".csv" required
+                    hint="Columns: Name, Email, Phone, BloodGroup (optional)"
+                    onChange={(e) => setImportFile(e.target.files[0] || null)} />
+                </div>
+                <Button type="submit" block loading={busy}>Import roster</Button>
+              </form>
+            )}
           </div>
-          
-          {/* Batch Selector Dropdown */}
+        </Card>
+
+        <section aria-labelledby="roster-h" className={styles.roster}>
+          <h2 id="roster-h" className={styles.sectionTitle}>
+            <Users size={20} aria-hidden="true" /> Student roster <span className={styles.count}>({pagination.totalItems || 0})</span>
+          </h2>
+
           {allBatches.length > 1 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <label style={{ fontSize: '0.9rem', color: '#64748b', fontWeight: '600' }}>Select Batch:</label>
-              <select 
-                value={selectedBatchId} 
-                onChange={handleBatchChange}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: '12px',
-                  border: '1px solid #cbd5e1',
-                  background: 'white',
-                  fontSize: '0.95rem',
-                  fontWeight: '500',
-                  color: '#1e293b',
-                  outline: 'none',
-                  cursor: 'pointer',
-                  boxShadow: '0 2px 4px rgba(0,0,0,0.02)'
-                }}
-              >
-                <option value="all">All Assigned Batches</option>
-                {allBatches.map(b => (
-                  <option key={b.id} value={b.id}>{b.batch_name}</option>
-                ))}
-              </select>
+            <div className={styles.chips} role="group" aria-label="Filter by batch">
+              <button type="button" className={styles.chip} aria-pressed={selectedBatchId === 'all'} onClick={() => pickBatch('all')}>All batches</button>
+              {allBatches.map((b) => (
+                <button key={b.id} type="button" className={styles.chip} aria-pressed={String(selectedBatchId) === String(b.id)} onClick={() => pickBatch(b.id)}>
+                  {b.batch_name}
+                </button>
+              ))}
             </div>
           )}
-        </div>
 
-        {batch && (
-          <div className={styles.batchInfoCard}>
-            <div>
-              <h2 className={styles.batchName}>{batch.batch_name}</h2>
-              <p className={styles.batchDetails}>
-                {batch.department || 'Department View'} {batch.current_semester ? `• Sem ${batch.current_semester}` : ''}
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {message && <div className={styles.messageSuccess}>{message}</div>}
-      {error && <div className={styles.messageError}>{error}</div>}
-
-      <div className={styles.contentGrid}>
-
-        {/* --- LEFT: ACTIONS PANEL --- */}
-        <div className={styles.formContainer}>
-          <div className={styles.tabContainer}>
-            <button
-              onClick={() => setActiveTab('manual')}
-              className={`${styles.tabButton} ${activeTab === 'manual' ? styles.tabActive : ''}`}
-            >
-              <UserPlus size={16} /> Manual
-            </button>
-            <button
-              onClick={() => setActiveTab('import')}
-              className={`${styles.tabButton} ${activeTab === 'import' ? styles.tabActive : ''}`}
-            >
-              <FileSpreadsheet size={16} /> Import
-            </button>
-          </div>
-
-          {/* Manual Form */}
-          {activeTab === 'manual' && (
-            <form onSubmit={handleAddStudent} className={styles.adminForm}>
-              <h3 className={styles.containerTitle}>New Student Details</h3>
-              {allBatches.length > 1 && (
-                <div className={styles.formGroup}>
-                  <label>Target Batch</label>
-                  <select value={formBatchId} onChange={(e) => setFormBatchId(e.target.value)} required>
-                    <option value="">Select a batch...</option>
-                    {allBatches.map(b => (
-                      <option key={b.id} value={b.id}>{b.batch_name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <div className={styles.formGroup}>
-                <label>Full Name</label>
-                <input value={newName} onChange={(e) => setNewName(e.target.value)} required placeholder="e.g. John Doe" />
+          <DataTable
+            columns={columns}
+            rows={students}
+            searchable={false}
+            loading={isLoading}
+            pageSize={limit}
+            caption="Student roster"
+            toolbar={
+              <div className={styles.search}>
+                <Search size={18} aria-hidden="true" />
+                <input type="search" aria-label="Search students" placeholder="Search students" value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)} />
               </div>
-              <div className={styles.formGroup}>
-                <label>Email Address</label>
-                <input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required placeholder="john@example.com" />
+            }
+            empty={<EmptyState icon={Users} title="No students found">No students match your search.</EmptyState>}
+            actions={(s) => (
+              <div className={styles.rowActions}>
+                <Button size="sm" variant="secondary" onClick={() => navigate(`/admin/users/${s.id}/analytics`)}>
+                  <BarChart3 size={16} aria-hidden="true" />Analytics<span className="sr-only"> for {s.name}</span>
+                </Button>
+                <Button size="sm" variant="danger" onClick={() => setRemoving(s)}>
+                  <Trash2 size={16} aria-hidden="true" />Remove<span className="sr-only"> {s.name}</span>
+                </Button>
               </div>
-              <div className={styles.formGroup}>
-                <label>Phone Number</label>
-                <input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} required placeholder="+91 99999 99999" />
-              </div>
-              <div className={styles.formGroup}>
-                <label>Default Password</label>
-                <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength="6" placeholder="******" />
-              </div>
-              <Button type="submit" fullWidth>Add Student</Button>
-            </form>
-          )}
+            )}
+          />
 
-          {/* Import Form */}
-          {activeTab === 'import' && (
-            <form onSubmit={handleBulkImport} className={styles.adminForm}>
-              <h3 className={styles.containerTitle}>Upload CSV</h3>
-              {allBatches.length > 1 && (
-                <div className={styles.formGroup}>
-                  <label>Target Batch</label>
-                  <select value={formBatchId} onChange={(e) => setFormBatchId(e.target.value)} required>
-                    <option value="">Select a batch...</option>
-                    {allBatches.map(b => (
-                      <option key={b.id} value={b.id}>{b.batch_name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <div style={{ 
-                background: '#f8fafc', padding: '1rem', borderRadius: '8px', marginBottom: '1rem', 
-                border: '1px dashed #cbd5e1', textAlign: 'center'
-              }}>
-                <Upload size={32} color="#94a3b8" style={{ marginBottom: '0.5rem' }} />
-                <p style={{ fontSize: '0.85rem', color: '#64748b' }}>
-                  Drag and drop your CSV here,<br /> or click to browse.
-                </p>
-                <input
-                  type="file"
-                  accept=".csv"
-                  onChange={(e) => setImportFile(e.target.files[0])}
-                  style={{ marginTop: '0.5rem' }}
-                  required
-                />
-              </div>
-              <p style={{ fontSize: '0.8rem', color: '#666', marginBottom: '1rem' }}>
-                <strong>Columns:</strong> Name, Email, Phone, BloodGroup (opt)
-              </p>
-              <Button type="submit" fullWidth>Import Roster</Button>
-            </form>
-          )}
-        </div>
-
-        {/* --- RIGHT: STUDENT LIST --- */}
-        <div className={styles.listContainer}>
-          <div className={styles.listHeader}>
-            <h3 className={styles.containerTitle}>
-              <Users size={20} /> Student Roster <span style={{ color: '#94a3b8', marginLeft: '8px' }}>({pagination.totalItems || 0})</span>
-            </h3>
-            <div style={{ position: 'relative' }}>
-              <Search size={16} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-              <input
-                type="text"
-                placeholder="Search students..."
-                className={styles.searchBar}
-                style={{ paddingLeft: '32px' }}
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className={styles.tableWrapper}>
-            <table className={styles.adminTable}>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Contact Info</th>
-                  <th>Batch / Status</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
-                  <tr><td colSpan="4" style={{ textAlign: 'center', padding: '3rem' }}><Spinner /></td></tr>
-                ) : students.length === 0 ? (
-                  <tr><td colSpan="4" style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>No students found matching your search.</td></tr>
-                ) : (
-                  students.map((student) => (
-                    <tr key={student.id}>
-                      <td>
-                        <div className={styles.studentName}>
-                          <div className={styles.avatar}>{getInitials(student.name)}</div>
-                          <div>
-                            <div>{student.name}</div>
-                            <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>ID: #{student.id}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td>
-                        <div style={{ fontSize: '0.9rem', color: '#334155' }}>{student.email}</div>
-                        <div style={{ fontSize: '0.8rem', color: '#64748b' }}>{student.phone_number}</div>
-                      </td>
-                      <td>
-                        <span style={{
-                          background: '#eff6ff',
-                          color: '#1d4ed8',
-                          padding: '4px 10px',
-                          borderRadius: '12px',
-                          fontSize: '0.75rem',
-                          fontWeight: '600'
-                        }}>
-                          {student.StudentBatch ? student.StudentBatch.batch_name : 'Assigned'}
-                        </span>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                          <button
-                            onClick={() => navigate(`/admin/users/${student.id}/analytics`)}
-                            title="View Analytics"
-                            style={{
-                              background: '#eff6ff',
-                              border: '1px solid #bfdbfe',
-                              borderRadius: '8px',
-                              padding: '5px 10px',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '5px',
-                              fontSize: '0.78rem',
-                              fontWeight: '600',
-                              color: '#1d4ed8',
-                              transition: 'background 0.15s'
-                            }}
-                          >
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <line x1="18" y1="20" x2="18" y2="10" />
-                              <line x1="12" y1="20" x2="12" y2="4" />
-                              <line x1="6" y1="20" x2="6" y2="14" />
-                            </svg>
-                            Analytics
-                          </button>
-                          <button onClick={() => handleRemoveStudent(student.id)} className={styles.deleteButton} title="Remove Student">
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          
-          {/* Pagination Controls */}
           {pagination.totalPages > 1 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem', borderTop: '1px solid #f1f5f9', backgroundColor: '#fff', borderBottomLeftRadius: '16px', borderBottomRightRadius: '16px' }}>
-              <button 
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-                disabled={page === 1}
-                style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', background: page === 1 ? '#f8fafc' : 'white', color: page === 1 ? '#94a3b8' : '#1e293b', cursor: page === 1 ? 'not-allowed' : 'pointer' }}
-              >
-                <ChevronLeft size={16} /> Prev
-              </button>
-              
-              <span style={{ fontSize: '0.9rem', color: '#64748b', fontWeight: '500' }}>
-                Page {page} of {pagination.totalPages}
-              </span>
-              
-              <button 
-                onClick={() => setPage(p => Math.min(pagination.totalPages, p + 1))}
-                disabled={page === pagination.totalPages}
-                style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', background: page === pagination.totalPages ? '#f8fafc' : 'white', color: page === pagination.totalPages ? '#94a3b8' : '#1e293b', cursor: page === pagination.totalPages ? 'not-allowed' : 'pointer' }}
-              >
-                Next <ChevronRight size={16} />
-              </button>
+            <div className={styles.pager}>
+              <Button size="sm" variant="secondary" disabled={page === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</Button>
+              <span className={styles.pageText}>Page {page} of {pagination.totalPages}</span>
+              <Button size="sm" variant="secondary" disabled={page >= pagination.totalPages}
+                onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}>Next</Button>
             </div>
           )}
-
-        </div>
+        </section>
       </div>
+
+      {removing && (
+        <Modal title="Remove student" onClose={() => setRemoving(null)}
+          footer={<>
+            <Button variant="secondary" onClick={() => setRemoving(null)}>Cancel</Button>
+            <Button variant="danger" loading={busy} onClick={confirmRemove}>Remove</Button>
+          </>}>
+          <p>Remove {removing.name} from this class?</p>
+        </Modal>
+      )}
     </div>
   );
 };

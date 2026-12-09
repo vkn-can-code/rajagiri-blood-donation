@@ -2,9 +2,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { getAllCamps } from '../../services/publicService';
 import styles from './PublicCamps.module.css'; 
-import Spinner from '../common/Spinner';
-import Button from '../common/Button';
-import { Copy, MapPin, Map as MapIcon, Search, CalendarDays, ExternalLink, ClipboardEdit } from 'lucide-react';
+import { Copy, MapPin, Map as MapIcon, Search, CalendarDays, Clock, ClipboardEdit } from 'lucide-react';
+import { Button, Card, EmptyState, ErrorState, Skeleton, Tabs } from '../../components/ui';
+import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../hooks/useAuth';
 import RegistrationModal from '../../components/camps/RegistrationModal';
 
@@ -17,6 +17,7 @@ const PublicCamps = () => {
   const [selectedCamp, setSelectedCamp] = useState(null);
 
   const { user } = useAuth();
+  const toast = useToast();
 
   const fetchCamps = useCallback(async () => {
     try {
@@ -82,141 +83,86 @@ const PublicCamps = () => {
     e.preventDefault();
     const url = getGoogleMapsUrl(camp);
     navigator.clipboard.writeText(url)
-      .then(() => alert("Google Maps link copied to clipboard!"))
-      .catch(() => alert("Failed to copy link."));
+      .then(() => toast.success('Google Maps link copied to clipboard.'))
+      .catch(() => toast.error('Failed to copy link.'));
   };
   
+  const tabs = [
+    { value: 'upcoming', label: 'Upcoming', count: upcomingCamps.length },
+    { value: 'past', label: 'Past', count: pastCamps.length },
+  ];
+
   return (
-    <div className={styles.pageContainer}>
-      
-      {/* --- PREMIUM HERO SECTION --- */}
-      <div className={styles.heroSection}>
-        <div className={styles.heroGlass}>
-          <div className={styles.heroIconWrapper}>
-            <CalendarDays className={styles.heroIcon} size={40} />
-          </div>
-          <h1 className={styles.heroTitle}>Donation Camps</h1>
-          <p className={styles.heroSubtitle}>
-            Find upcoming donation camps near you, or browse our history of past life-saving events.
-          </p>
-          
-          <div className={styles.searchWrapper}>
-            <Search className={styles.searchIcon} size={20} />
-            <input
-              type="text"
-              className={styles.searchInput}
-              placeholder="Search by title, location, or address..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
+    <div className={styles.page}>
+      <section className={styles.hero}>
+        <h1 className={styles.title}><CalendarDays size={28} aria-hidden="true" />Donation camps</h1>
+        <p className={styles.sub}>Find upcoming camps near you, or browse past life-saving events.</p>
+      </section>
+
+      <div className={styles.controls}>
+        <Tabs tabs={tabs} value={view} onChange={setView} label="Camp timing" />
+        <div className={styles.search}>
+          <Search size={18} aria-hidden="true" />
+          <input type="search" aria-label="Search camps by title, location or address"
+            placeholder="Search title, location or address" value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)} />
         </div>
       </div>
 
-      {error && <div className={styles.messageError}>{error}</div>}
+      {error && <ErrorState message={error} onRetry={fetchCamps} />}
 
-      {/* --- CONTENT SECTION --- */}
-      <div className={styles.contentSection}>
-        
-        {/* Segmented Toggle */}
-        <div className={styles.toggleWrapper}>
-          <div className={styles.segmentedControl}>
-            <button 
-              className={`${styles.segmentBtn} ${view === 'upcoming' ? styles.segmentBtnActive : ''}`}
-              onClick={() => setView('upcoming')}
-            >
-              Upcoming ({upcomingCamps.length})
-            </button>
-            <button 
-              className={`${styles.segmentBtn} ${view === 'past' ? styles.segmentBtnActive : ''}`}
-              onClick={() => setView('past')}
-            >
-              Past Camps ({pastCamps.length})
-            </button>
-          </div>
+      {isLoading ? (
+        <div className={styles.grid} aria-busy="true">
+          {[0, 1, 2].map(i => <Card key={i} className={styles.card}><Skeleton height={56} /><Skeleton /><Skeleton width="70%" /><Skeleton height={44} /></Card>)}
         </div>
-        
-        {isLoading ? (
-          <Spinner />
-        ) : filteredList.length === 0 ? (
-          <div className={styles.emptyState}>
-            <MapIcon size={64} color="#e2e8f0" strokeWidth={1} />
-            <h3>No {view} camps found</h3>
-            <p>There are no scheduled camps matching your criteria.</p>
-          </div>
-        ) : (
-          <div className={styles.gridSection}>
-            {filteredList.map((camp) => (
-              <div key={camp.id} className={styles.campCard}>
-                
-                <div className={styles.cardHeader}>
-                  <div className={styles.campDateBadge}>
-                    <span className={styles.campDateMonth}>
-                      {new Date(camp.camp_date).toLocaleString('en-IN', { month: 'short' })}
-                    </span>
-                    <span className={styles.campDateDay}>
-                      {new Date(camp.camp_date).getDate()}
-                    </span>
-                  </div>
-                  <div className={styles.headerInfo}>
-                    <h3 className={styles.campTitle}>{camp.title}</h3>
-                    <p className={styles.campTime}>
-                      {new Date(camp.camp_date).toLocaleTimeString('en-IN', { hour: '2-digit', minute:'2-digit' })}
-                    </p>
-                  </div>
-                </div>
-
-                <div className={styles.cardBody}>
-                  <div className={styles.locationWrapper}>
-                    <MapPin size={18} className={styles.locationIcon} />
-                    <div>
-                      <span className={styles.locationTitle}>{camp.location}</span>
-                      <span className={styles.locationAddress}>{camp.address || 'No address provided'}</span>
+      ) : filteredList.length === 0 ? (
+        <EmptyState icon={MapIcon} title={`No ${view} camps found`}
+          action={view === 'upcoming' ? <Button variant="secondary" onClick={() => setView('past')}>See past camps</Button> : null}>
+          There are no scheduled camps matching your criteria.
+        </EmptyState>
+      ) : (
+        <ul className={styles.grid} aria-label={`${view} camps`}>
+          {filteredList.map((camp) => {
+            const d = new Date(camp.camp_date);
+            return (
+              <li key={camp.id} className={styles.item}>
+                <Card className={styles.card}>
+                  <div className={styles.head}>
+                    <div className={styles.dateBlock} aria-hidden="true">
+                      <span className={styles.month}>{d.toLocaleString('en-IN', { month: 'short' })}</span>
+                      <span className={styles.day}>{d.getDate()}</span>
+                    </div>
+                    <div className={styles.headInfo}>
+                      <h3 className={styles.campTitle}>{camp.title}</h3>
+                      <p className={styles.line}><Clock size={14} aria-hidden="true" />
+                        <time dateTime={d.toISOString()}>{d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                      </p>
                     </div>
                   </div>
-                </div>
-
-                <div className={styles.cardFooter}>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <a 
-                      href={getGoogleMapsUrl(camp)}
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className={styles.mapLink}
-                    >
-                      <MapIcon size={16} /> Open in Maps <ExternalLink size={14} className={styles.externalIcon} />
-                    </a>
-                    <button 
-                      className={styles.copyButton}
-                      onClick={(e) => handleCopyLink(e, camp)}
-                      title="Copy Maps Link"
-                    >
-                      <Copy size={16} />
-                    </button>
+                  <p className={styles.location}>
+                    <MapPin size={18} aria-hidden="true" />
+                    <span><strong>{camp.location}</strong><span className={styles.address}>{camp.address || 'No address provided'}</span></span>
+                  </p>
+                  <div className={styles.actions}>
+                    <Button as="a" variant="secondary" size="sm" href={getGoogleMapsUrl(camp)} target="_blank" rel="noopener noreferrer">
+                      <MapIcon size={16} aria-hidden="true" />Open in Maps<span className="sr-only"> (opens in new tab)</span>
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={(e) => handleCopyLink(e, camp)} aria-label={`Copy map link for ${camp.title}`}>
+                      <Copy size={16} aria-hidden="true" />Copy link
+                    </Button>
                   </div>
                   {view === 'upcoming' && user && (
-                    <Button 
-                      onClick={() => setSelectedCamp(camp)} 
-                      style={{ fontSize: '0.85rem', padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px' }}
-                    >
-                      <ClipboardEdit size={16} />
-                      Register
-                    </Button>
+                    <Button block onClick={() => setSelectedCamp(camp)}><ClipboardEdit size={18} aria-hidden="true" />Register</Button>
                   )}
-                </div>
-
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       {selectedCamp && (
-        <RegistrationModal 
-          camp={selectedCamp} 
-          onClose={() => setSelectedCamp(null)} 
-          onSuccess={() => {}}
-        />
+        <RegistrationModal camp={selectedCamp} onClose={() => setSelectedCamp(null)} onSuccess={() => {}} />
       )}
     </div>
   );
