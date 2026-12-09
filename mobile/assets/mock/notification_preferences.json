@@ -1,0 +1,8 @@
+{
+  "push_enabled": true,
+  "quiet_start": "22:00",
+  "quiet_end": "07:00",
+  "tz": "Asia/Kolkata",
+  "unavailable_until": null,
+  "critical_bypass_ok": true
+}

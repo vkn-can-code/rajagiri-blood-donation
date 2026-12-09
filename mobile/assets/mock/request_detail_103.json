@@ -1,0 +1,17 @@
+{
+  "id": 103,
+  "hospital": "Amrita Hospital, Kochi",
+  "group": "O+",
+  "units": 1,
+  "committed": 1,
+  "urgency": "normal",
+  "required_date": "2026-12-13T10:00:00+05:30",
+  "status": "open",
+  "my_state": {
+    "code": "full",
+    "reason": null,
+    "eligible_on": null
+  },
+  "google_maps_link": "https://maps.google.com/?q=Amrita+Hospital+Kochi",
+  "my_response": null
+}

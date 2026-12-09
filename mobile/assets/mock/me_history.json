@@ -1,0 +1,45 @@
+{
+  "summary": {
+    "approved_count": 3,
+    "last_donation_date": "2026-10-22",
+    "next_eligible_date": "2027-01-20",
+    "badges": [
+      "first_drop",
+      "life_saver"
+    ]
+  },
+  "items": [
+    {
+      "id": "don_15",
+      "source": "camp",
+      "venue": "Rajagiri College Blood Camp",
+      "date": "2026-10-22",
+      "status": "approved",
+      "rejection_reason": null
+    },
+    {
+      "id": "don_12",
+      "source": "request",
+      "venue": "Rajagiri Hospital, Aluva",
+      "date": "2026-09-02",
+      "status": "approved",
+      "rejection_reason": null
+    },
+    {
+      "id": "don_9",
+      "source": "external",
+      "venue": "IMA Blood Bank, Kochi",
+      "date": "2026-05-14",
+      "status": "approved",
+      "rejection_reason": null
+    },
+    {
+      "id": "don_4",
+      "source": "external",
+      "venue": "Govt. Hospital, Ernakulam",
+      "date": "2026-03-01",
+      "status": "rejected",
+      "rejection_reason": "Certificate unreadable"
+    }
+  ]
+}

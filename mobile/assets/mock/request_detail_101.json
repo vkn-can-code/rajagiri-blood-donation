@@ -1,0 +1,17 @@
+{
+  "id": 101,
+  "hospital": "Rajagiri Hospital, Aluva",
+  "group": "O+",
+  "units": 2,
+  "committed": 0,
+  "urgency": "critical",
+  "required_date": "2026-12-11T09:00:00+05:30",
+  "status": "open",
+  "my_state": {
+    "code": "can_respond",
+    "reason": null,
+    "eligible_on": null
+  },
+  "google_maps_link": "https://maps.google.com/?q=Rajagiri+Hospital+Aluva",
+  "my_response": null
+}
