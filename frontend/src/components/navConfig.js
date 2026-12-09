@@ -42,6 +42,7 @@ export const buildNav = (user) => {
       ] },
       { id: 'comm', title: 'Communication', collapsible: true, items: [
         can(user, 'manage_emails') && { to: '/admin/emails', label: 'Emails', icon: Mail },
+        can(user, 'manage_requests') && { to: '/admin/notification-rules', label: 'Notification Rules', icon: BellRing },
       ] },
       { id: 'system', title: 'System', collapsible: true, items: [
         can(user, 'view_history') && { to: '/history', label: 'History', icon: HistoryIcon },

@@ -1,0 +1,16 @@
+.page { max-width: 800px; margin: 0 auto; display: grid; gap: var(--sp-4); min-width: 0; }
+.page form { display: grid; gap: var(--sp-4); }
+.group { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--sp-4); }
+.group > div { display: grid; gap: var(--sp-4); }
+.legend { display: flex; align-items: center; gap: var(--sp-2); padding: 0; font-size: var(--fs-h2); font-weight: 600; color: var(--ink-900); }
+.hint { margin: 0; font-size: var(--fs-sm); color: var(--ink-500); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); }
+.toggleRow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); min-height: 44px; }
+.toggleLabel { font-weight: 600; color: var(--ink-900); }
+.check { width: 24px; height: 24px; flex: none; accent-color: var(--brand-600); cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-3); }
+.actions > :first-child { margin-right: auto; }
+.skels { display: grid; gap: var(--sp-3); }
+.mockBanner { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--bg-muted); color: var(--ink-700); font-size: var(--fs-sm); }
+@media (max-width: 640px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
