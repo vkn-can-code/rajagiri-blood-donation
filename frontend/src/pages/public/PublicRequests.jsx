@@ -47,7 +47,7 @@ const PublicRequests = () => {
     const lowerTerm = searchTerm.toLowerCase();
     return requests.filter(req => 
       req.hospital_name.toLowerCase().includes(lowerTerm) ||
-      req.patient_name.toLowerCase().includes(lowerTerm) ||
+      (req.patient_name || '').toLowerCase().includes(lowerTerm) ||
       req.required_blood_group.toLowerCase().includes(lowerTerm)
     );
   }, [requests, searchTerm]);
@@ -120,9 +120,11 @@ const PublicRequests = () => {
                     <div className={styles.cardHeader}>
                       <div className={styles.hospitalInfo}>
                         <h3 className={styles.hospitalName}>{req.hospital_name}</h3>
-                        <div className={styles.patientInfo}>
-                          <User size={14} className={styles.subIcon} /> {req.patient_name}
-                        </div>
+                        {req.patient_name && (
+                          <div className={styles.patientInfo}>
+                            <User size={14} className={styles.subIcon} /> {req.patient_name}
+                          </div>
+                        )}
                       </div>
                       <div className={styles.bloodBadge}>
                         {req.required_blood_group}

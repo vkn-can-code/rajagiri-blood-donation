@@ -1,12 +1,14 @@
 const express = require('express');
 const router = express.Router();
 // --- FIX: Import checkPermission so we can verify admin privileges ---
-const { protect, authorize, checkPermission } = require('../middlewares/authMiddleware');
+const { protect, optionalAuth, authorize, checkPermission } = require('../middlewares/authMiddleware');
+const { respondLimiter } = require('../middlewares/rateLimiters');
 const requestController = require('../controllers/bloodRequestController');
 
 // --- PUBLIC ROUTE ---
 // Anyone can see open requests
-router.get('/', requestController.getAllOpenRequests);
+// Public; patient PII is stripped unless the caller is an authenticated admin (B8).
+router.get('/', optionalAuth, requestController.getAllOpenRequests);
 
 // --- ADMIN & SUPER ADMIN ROUTES ---
 
@@ -60,6 +62,6 @@ router.patch('/response/:responseId/grant-certificate',
 
 // --- USER ROUTES ---
 // A logged-in user responds to a request
-router.post('/:requestId/respond', protect, requestController.respondToRequest);
+router.post('/:requestId/respond', protect, respondLimiter, requestController.respondToRequest);
 
 module.exports = router;

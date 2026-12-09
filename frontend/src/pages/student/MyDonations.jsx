@@ -136,7 +136,7 @@ const MyDonations = () => {
                 <option value="">-- None / Voluntary --</option>
                 {requests.map(req => (
                   <option key={req.id} value={req.id}>
-                    {req.required_blood_group} for {req.patient_name} ({req.hospital_name})
+                    {req.required_blood_group} needed at {req.hospital_name}
                   </option>
                 ))}
               </select>
