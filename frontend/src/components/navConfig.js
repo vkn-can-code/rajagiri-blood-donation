@@ -70,4 +70,7 @@ export const buildNav = (user) => {
 };
 
 /** Bottom tab bar items for donors (<1024px). */
-export const donorTabs = donorItems.filter(i => i.to !== '/contact');
+const TAB_LABELS = { '/requests': 'Requests', '/camps': 'Camps', '/student/my-donations': 'Donations' };
+export const donorTabs = donorItems
+  .filter(i => i.to !== '/contact')
+  .map(i => ({ ...i, label: TAB_LABELS[i.to] || i.label }));

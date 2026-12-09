@@ -5,10 +5,12 @@ import { getPendingDonations, approveDonation } from '../../services/facultyServ
 import styles from './PendingDonations.module.css';
 import { FileText, Check, X, ClipboardCheck, MessageSquare } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmationContext';
 import { PageHeader, DataTable, EmptyState, ErrorState, Button, Modal, Field, formatDate } from '../../components/ui';
 
 const PendingDonations = () => {
   const toast = useToast();
+  const confirm = useConfirm();
   const [donations, setDonations] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -35,7 +37,12 @@ const PendingDonations = () => {
   useEffect(() => { fetchPending(); }, [fetchPending]);
 
   const handleApprove = async (donationId) => {
-    if (!window.confirm('Are you sure you want to approve this donation?')) return;
+    const ok = await confirm({
+      title: 'Approve donation?',
+      message: 'Are you sure you want to approve this donation?',
+      confirmText: 'Approve',
+    });
+    if (!ok) return;
     setBusyId(donationId);
     try {
       const result = await approveDonation(donationId);
