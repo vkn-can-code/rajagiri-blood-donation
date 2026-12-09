@@ -1,6 +1,5 @@
 // This file is src/app.js
 const express = require('express');
-const path = require('path');
 const cors = require('cors');
 
 // --- Import Routes ---
@@ -33,8 +32,8 @@ app.use((req, res, next) => {
   next();
 });
 
-// Serve static files
-app.use(express.static(path.join(__dirname, '../public')));
+// No static file serving: certificates are private (F1) and are streamed by
+// GET /api/donations/:id/certificate after an ownership check.
 
 // --- Health Check Route ---
 app.get('/', (req, res) => {

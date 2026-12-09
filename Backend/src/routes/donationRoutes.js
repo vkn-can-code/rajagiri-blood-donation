@@ -10,9 +10,14 @@ const upload = require('../middlewares/uploadMiddleware'); // Assumes multer is 
 router.post(
   '/',
   protect,
-  upload.single('certificate'), // Use multer for the file
+  upload.certificate('certificate'), // 5 MB, in memory; validated before storage
   donationController.createDonation
 );
+
+// @desc    Stream a donation certificate (owner, the owner's tutor/HoD, or admin)
+// @route   GET /api/donations/:id/certificate
+// @access  Private; everyone else gets 404
+router.get('/:id/certificate', protect, donationController.getCertificateFile);
 
 // @desc    A user gets their own donation history
 // @route   GET /api/donations/me

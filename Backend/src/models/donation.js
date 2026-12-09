@@ -2,6 +2,13 @@
 const { Model } = require('sequelize');
 module.exports = (sequelize, DataTypes) => {
   class Donation extends Model {
+    // Never leak the private storage name or hash in API responses.
+    toJSON() {
+      const o = { ...this.get() };
+      delete o.certificate_path;
+      delete o.certificate_sha256;
+      return o;
+    }
     static associate(models) {
       Donation.belongsTo(models.User, { foreignKey: 'user_id' });
       Donation.belongsTo(models.Camp, { foreignKey: 'camp_id' });
@@ -13,6 +20,10 @@ module.exports = (sequelize, DataTypes) => {
     camp_id: { type: DataTypes.INTEGER, allowNull: true },
     donation_date: { type: DataTypes.DATEONLY, allowNull: false },
     certificate_url: { type: DataTypes.STRING, allowNull: false },
+    // Private storage (F1): UUID file name under storage/certificates, never served statically.
+    certificate_path: { type: DataTypes.STRING, allowNull: true },
+    certificate_mime: { type: DataTypes.STRING, allowNull: true },
+    certificate_sha256: { type: DataTypes.STRING(64), allowNull: true },
     status: {
       type: DataTypes.ENUM('pending', 'approved', 'rejected'),
       allowNull: false,
