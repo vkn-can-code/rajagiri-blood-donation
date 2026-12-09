@@ -1,0 +1,2 @@
+.page { max-width: 1200px; margin: 0 auto; display: grid; gap: var(--sp-4); min-width: 0; }
+.sub { font-size: var(--fs-sm); color: var(--ink-500); overflow-wrap: anywhere; }

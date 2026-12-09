@@ -1,194 +1,114 @@
 // src/pages/public/ContactUs.jsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Mail, Phone, MapPin, Send, CheckCircle2 } from 'lucide-react';
+import { Card, Button, Field } from '../../components/ui';
 import styles from './ContactUs.module.css';
-import { Mail, Phone, MapPin, Send, CheckCircle } from 'lucide-react';
 
-// --- UTILS: Reveal Component (Reused) ---
-const Reveal = ({ children, delay = 0, className = "" }) => {
-    const [isVisible, setIsVisible] = useState(false);
-    const ref = useRef(null);
-
-    useEffect(() => {
-        const observer = new IntersectionObserver(([entry]) => {
-            if (entry.isIntersecting) {
-                setIsVisible(true);
-                observer.disconnect();
-            }
-        }, { threshold: 0.15 });
-
-        if (ref.current) observer.observe(ref.current);
-        return () => observer.disconnect();
-    }, []);
-
-    return (
-        <div
-            ref={ref}
-            className={`${styles.reveal} ${isVisible ? styles.visible : ''} ${className}`}
-            style={{ transitionDelay: `${delay}ms` }}
-        >
-            {children}
-        </div>
-    );
-};
+const EMPTY = { name: '', email: '', subject: '', message: '' };
 
 const ContactUs = () => {
-    const [formData, setFormData] = useState({ name: '', email: '', subject: '', message: '' });
-    const [submitted, setSubmitted] = useState(false);
+  const [formData, setFormData] = useState(EMPTY);
+  const [errors, setErrors] = useState({});
+  const [sending, setSending] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
-    useEffect(() => {
-        window.scrollTo(0, 0);
-    }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, []);
 
-    const handleChange = (e) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value });
-    };
+  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
-    const handleSubmit = (e) => {
-        e.preventDefault();
-        // Simulate API call
-        setTimeout(() => {
-            setSubmitted(true);
-            setFormData({ name: '', email: '', subject: '', message: '' });
-            // Reset "submitted" message after 5 seconds if desired, but leaving it as confirmation state is fine.
-        }, 1000);
-    };
+  const validate = () => {
+    const e = {};
+    if (!formData.name.trim()) e.name = 'Enter your name.';
+    if (!/^\S+@\S+\.\S+$/.test(formData.email)) e.email = 'Enter a valid email address.';
+    if (!formData.subject.trim()) e.subject = 'Enter a subject.';
+    if (!formData.message.trim()) e.message = 'Enter your message.';
+    return e;
+  };
 
-    return (
-        <div className={styles.wrapper}>
-            <div className={styles.container}>
-                {/* HERO */}
-                <section className={styles.heroSection}>
-                    <Reveal>
-                        <h1 className={styles.heroTitle}>
-                            Get in <span className={styles.gradientText}>Touch</span>
-                        </h1>
-                        <p className={styles.heroSubtitle}>
-                            Have questions about donating? Want to organize a camp? We're here to help you save lives.
-                        </p>
-                    </Reveal>
-                </section>
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const errs = validate();
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setSending(true);
+    // Simulated submission (unchanged behaviour)
+    setTimeout(() => {
+      setSending(false);
+      setSubmitted(true);
+      setFormData(EMPTY);
+    }, 1000);
+  };
 
-                {/* CONTENT GRID */}
-                <div className={styles.contactGrid}>
+  return (
+    <div className={styles.wrapper}>
+      <div className={styles.container}>
+        <header className={styles.hero}>
+          <h1 className={styles.heroTitle}>Get in touch</h1>
+          <p className={styles.heroSubtitle}>
+            Have questions about donating? Want to organise a camp? We are here to help.
+          </p>
+        </header>
 
-                    {/* LEFT: INFO CARDS */}
-                    <div className={styles.infoColumn}>
-                        <Reveal delay={100}>
-                            <div className={styles.infoCard}>
-                                <div className={styles.iconBox}><Mail size={24} /></div>
-                                <div className={styles.infoContent}>
-                                    <h4>Email Us</h4>
-                                    <p><a href="mailto:support@rlyfe.org">support@rlyfe.org</a></p>
-                                    <p><a href="mailto:volunteers@rlyfe.org">volunteers@rlyfe.org</a></p>
-                                </div>
-                            </div>
-                        </Reveal>
+        <div className={styles.grid}>
+          <Card className={styles.formCard}>
+            {submitted ? (
+              <div className={styles.success} role="status">
+                <CheckCircle2 size={56} aria-hidden="true" />
+                <h2>Message sent</h2>
+                <p>Thank you for reaching out. We will get back to you shortly.</p>
+                <Button variant="secondary" onClick={() => setSubmitted(false)}>Send another message</Button>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} noValidate className={styles.form}>
+                <h2 className={styles.cardTitle}>Send a message</h2>
+                <Field label="Your name" name="name" autoComplete="name" required value={formData.name}
+                  onChange={handleChange} error={errors.name} />
+                <Field label="Email address" type="email" name="email" autoComplete="email" required value={formData.email}
+                  onChange={handleChange} error={errors.email} />
+                <Field label="Subject" name="subject" required value={formData.subject}
+                  onChange={handleChange} error={errors.subject} />
+                <Field as="textarea" label="Message" name="message" rows={5} required value={formData.message}
+                  onChange={handleChange} error={errors.message} />
+                <Button type="submit" block loading={sending}>
+                  {sending ? 'Sending…' : <>Send message <Send size={18} aria-hidden="true" /></>}
+                </Button>
+              </form>
+            )}
+          </Card>
 
-                        <Reveal delay={200}>
-                            <div className={styles.infoCard}>
-                                <div className={styles.iconBox}><Phone size={24} /></div>
-                                <div className={styles.infoContent}>
-                                    <h4>Call Us</h4>
-                                    <p><a href="tel:+919876543210">+91 98765 43210</a></p>
-                                    <p>Mon-Sat, 9am - 6pm</p>
-                                </div>
-                            </div>
-                        </Reveal>
-
-                        <Reveal delay={300}>
-                            <div className={styles.infoCard}>
-                                <div className={styles.iconBox}><MapPin size={24} /></div>
-                                <div className={styles.infoContent}>
-                                    <h4>Visit Us</h4>
-                                    <p>Rajagiri College of Social Sciences</p>
-                                    <p>Kalamassery, Kochi, Kerala</p>
-                                </div>
-                            </div>
-                        </Reveal>
-                    </div>
-
-                    {/* RIGHT: CONTACT FORM */}
-                    <Reveal delay={400}>
-                        <div className={styles.formCard}>
-                            {submitted ? (
-                                <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-                                    <CheckCircle size={64} className="text-emerald-500" style={{ margin: '0 auto 1.5rem', color: 'var(--primary)' }} />
-                                    <h3 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Message Sent!</h3>
-                                    <p style={{ color: 'var(--text-secondary)' }}>Thank you for reaching out. We'll get back to you shortly.</p>
-                                    <button
-                                        className={styles.submitBtn}
-                                        style={{ marginTop: '2rem', width: 'auto', padding: '12px 24px' }}
-                                        onClick={() => setSubmitted(false)}
-                                    >
-                                        Send Another
-                                    </button>
-                                </div>
-                            ) : (
-                                <form onSubmit={handleSubmit}>
-                                    <h3 className={styles.formTitle}>Send a Message</h3>
-
-                                    <div className={styles.formGroup}>
-                                        <label className={styles.label}>Your Name</label>
-                                        <input
-                                            type="text"
-                                            name="name"
-                                            className={styles.input}
-                                            placeholder="John Doe"
-                                            value={formData.name}
-                                            onChange={handleChange}
-                                            required
-                                        />
-                                    </div>
-
-                                    <div className={styles.formGroup}>
-                                        <label className={styles.label}>Email Address</label>
-                                        <input
-                                            type="email"
-                                            name="email"
-                                            className={styles.input}
-                                            placeholder="john@example.com"
-                                            value={formData.email}
-                                            onChange={handleChange}
-                                            required
-                                        />
-                                    </div>
-
-                                    <div className={styles.formGroup}>
-                                        <label className={styles.label}>Subject</label>
-                                        <input
-                                            type="text"
-                                            name="subject"
-                                            className={styles.input}
-                                            placeholder="How can we help?"
-                                            value={formData.subject}
-                                            onChange={handleChange}
-                                            required
-                                        />
-                                    </div>
-
-                                    <div className={styles.formGroup}>
-                                        <label className={styles.label}>Message</label>
-                                        <textarea
-                                            name="message"
-                                            className={styles.textarea}
-                                            placeholder="Write your message here..."
-                                            value={formData.message}
-                                            onChange={handleChange}
-                                            required
-                                        ></textarea>
-                                    </div>
-
-                                    <button type="submit" className={styles.submitBtn}>
-                                        Send Message <Send size={18} />
-                                    </button>
-                                </form>
-                            )}
-                        </div>
-                    </Reveal>
+          <Card as="aside" className={styles.infoCard} aria-label="Contact information">
+            <h2 className={styles.cardTitle}>Contact details</h2>
+            <ul className={styles.infoList}>
+              <li>
+                <span className={styles.icon}><Mail size={20} aria-hidden="true" /></span>
+                <div>
+                  <h3>Email</h3>
+                  <p><a href="mailto:support@rlyfe.org">support@rlyfe.org</a></p>
+                  <p><a href="mailto:volunteers@rlyfe.org">volunteers@rlyfe.org</a></p>
                 </div>
-            </div>
+              </li>
+              <li>
+                <span className={styles.icon}><Phone size={20} aria-hidden="true" /></span>
+                <div>
+                  <h3>Phone</h3>
+                  <p><a href="tel:+919876543210">+91 98765 43210</a></p>
+                  <p>Mon-Sat, 9am - 6pm</p>
+                </div>
+              </li>
+              <li>
+                <span className={styles.icon}><MapPin size={20} aria-hidden="true" /></span>
+                <div>
+                  <h3>Visit</h3>
+                  <p>Rajagiri College of Social Sciences</p>
+                  <p>Kalamassery, Kochi, Kerala</p>
+                </div>
+              </li>
+            </ul>
+          </Card>
         </div>
-    );
+      </div>
+    </div>
+  );
 };
 
 export default ContactUs;

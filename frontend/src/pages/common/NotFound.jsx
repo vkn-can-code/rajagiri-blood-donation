@@ -1,18 +1,29 @@
-// This file is src/pages/common/NotFound.jsx
-
+// src/pages/common/NotFound.jsx
 import React from 'react';
 import { Link } from 'react-router-dom';
-// This component uses global CSS classes from src/App.css
+import { SearchX } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+import { EmptyState, Button } from '../../components/ui';
+import styles from './Unauthorized.module.css';
 
 const NotFound = () => {
+  const { isAuthenticated } = useAuth();
   return (
-    <div className="container" style={{ textAlign: 'center' }}>
-      <h1>404 - Page Not Found</h1>
-      <p>Sorry, the page you are looking for does not exist.</p>
-      <Link to="/" className="btn btn-primary" style={{ marginTop: '1rem' }}>
-        Go Back Home
-      </Link>
-    </div>
+    <main className={styles.page}>
+      <EmptyState
+        icon={SearchX}
+        title="Page not found"
+        action={
+          <div className={styles.actions}>
+            {isAuthenticated
+              ? <Button as={Link} to="/dashboard">Go to dashboard</Button>
+              : <Button as={Link} to="/login">Log in</Button>}
+          </div>
+        }
+      >
+        Sorry, the page you are looking for does not exist.
+      </EmptyState>
+    </main>
   );
 };
 

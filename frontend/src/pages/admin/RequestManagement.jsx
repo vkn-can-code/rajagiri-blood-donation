@@ -1,364 +1,199 @@
 // This file is src/pages/admin/RequestManagement.jsx
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Plus, Trash2, MapPin } from 'lucide-react';
 import { getAllOpenRequests } from '../../services/publicService';
-import {
-  createBloodRequest,
-  deleteBloodRequest,
-  updateRequestStatus
-} from '../../services/adminService';
+import { createBloodRequest, deleteBloodRequest, updateRequestStatus } from '../../services/adminService';
+import { Button, Field, Modal, PageHeader, Tabs, DataTable, StatusBadge, EmptyState, ErrorState } from '../../components/ui';
+import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmationContext';
 import styles from './RequestManagement.module.css';
-import { PlusCircle, Trash2, AlertCircle, Calendar, User, Phone, FileText, Search, Link as LinkIcon, Map as MapIcon } from 'lucide-react';
-import CustomSelect from '../../components/common/CustomSelect';
-import Swal from 'sweetalert2';
+
+const GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
+const emptyForm = () => ({
+  patient_name: '',
+  patient_age: '',
+  hospital_name: '',
+  required_blood_group: 'A+',
+  units_required: 1,
+  patient_id: '',
+  reason: '',
+  bystander_name: '',
+  bystander_number: '',
+  required_date: new Date().toISOString().split('T')[0],
+  google_maps_link: ''
+});
+
+const TAB_STATUS = { active: 'open', fulfilled: 'fulfilled', closed: 'closed' };
 
 const RequestManagement = () => {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [requests, setRequests] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
-
-  // --- Form State ---
-  const [formData, setFormData] = useState({
-    patient_name: '',
-    patient_age: '',
-    hospital_name: '',
-    required_blood_group: 'A+',
-    units_required: 1,
-    patient_id: '',
-    reason: '',
-    bystander_name: '',
-    bystander_number: '',
-    required_date: new Date().toISOString().split('T')[0], // Default today
-    google_maps_link: ''
-  });
+  const [tab, setTab] = useState('active');
+  const [showForm, setShowForm] = useState(false);
+  const [formData, setFormData] = useState(emptyForm());
 
   const fetchRequests = useCallback(async () => {
     try {
       setIsLoading(true);
-      const data = await getAllOpenRequests();
-      setRequests(data);
+      setError(null);
+      setRequests(await getAllOpenRequests());
     } catch (err) {
-      setError(err.toString());
+      setError(String(err?.message || err));
     } finally {
       setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
+  useEffect(() => { fetchRequests(); }, [fetchRequests]);
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+  const handleChange = (e) => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
+
+  const closeForm = useCallback(() => setShowForm(false), []);
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    setError(null);
     setIsSubmitting(true);
-
     try {
-      const payload = {
-        ...formData
-      };
-
-      await createBloodRequest(payload);
-
-      await Swal.fire({
-        title: 'Success!',
-        text: 'Blood request created successfully.',
-        icon: 'success',
-        confirmButtonColor: 'var(--primary)'
-      });
-
-      // Reset form
-      setFormData({
-        patient_name: '',
-        patient_age: '',
-        hospital_name: '',
-        required_blood_group: 'A+',
-        units_required: 1,
-        patient_id: '',
-        reason: '',
-        bystander_name: '',
-        bystander_number: '',
-        required_date: new Date().toISOString().split('T')[0],
-        google_maps_link: ''
-      });
-
+      await createBloodRequest({ ...formData });
+      toast.success('Blood request created successfully.');
+      setFormData(emptyForm());
+      setShowForm(false);
       fetchRequests();
     } catch (err) {
-      setError(err.toString());
-      Swal.fire('Error', err.response?.data?.message || 'Failed to create request', 'error');
+      toast.error(err.response?.data?.message || 'Failed to create request');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleDelete = async (requestId) => {
-    if (window.confirm('Delete this request?')) {
-      try {
-        await deleteBloodRequest(requestId);
-        fetchRequests();
-      } catch (err) {
-        setError(err.toString());
-      }
+    const ok = await confirm({ title: 'Delete request?', message: 'This request will be permanently removed.', confirmText: 'Delete' });
+    if (!ok) return;
+    try {
+      await deleteBloodRequest(requestId);
+      toast.success('Request deleted.');
+      fetchRequests();
+    } catch (err) {
+      toast.error(String(err?.message || err));
     }
   };
 
   const handleStatusChange = async (requestId, newStatus) => {
     try {
       await updateRequestStatus(requestId, newStatus);
+      toast.success('Status updated.');
       fetchRequests();
     } catch (err) {
-      setError(err.toString());
+      toast.error(String(err?.message || err));
     }
   };
 
-  // Helper to open Google Maps for existing requests
-  const openGoogleMaps = (link) => {
-    if (link) {
-      window.open(link, '_blank');
-    } else {
-      alert("Link not available for this request.");
-    }
-  };
+  const counts = useMemo(() => {
+    const c = { active: 0, fulfilled: 0, closed: 0 };
+    requests.forEach(r => { const k = Object.keys(TAB_STATUS).find(t => TAB_STATUS[t] === r.status); if (k) c[k] += 1; });
+    return c;
+  }, [requests]);
+
+  const rows = useMemo(
+    () => requests.filter(r => r.status === TAB_STATUS[tab]).map(r => ({
+      ...r,
+      when: new Date(r.required_date || r.createdAt).toLocaleDateString('en-IN'),
+      units_label: `${r.units_required} units`,
+    })),
+    [requests, tab]
+  );
+
+  const columns = [
+    { key: 'when', header: 'Date' },
+    { key: 'patient_name', header: 'Patient', render: r => <>{r.patient_name}{r.patient_age ? ` (${r.patient_age} yrs)` : ''}</> },
+    { key: 'hospital_name', header: 'Hospital', render: r => (
+      <span>
+        {r.hospital_name}
+        {r.google_maps_link && (
+          <a className={styles.mapBtn} href={r.google_maps_link} target="_blank" rel="noopener noreferrer" aria-label={`View ${r.hospital_name} on map`}>
+            <MapPin size={16} aria-hidden="true" />
+          </a>
+        )}
+        {r.reason && <span className={styles.reason}>{r.reason}</span>}
+      </span>
+    ) },
+    { key: 'required_blood_group', header: 'Need', render: r => <><span className={styles.bloodBadge}>{r.required_blood_group}</span> {r.units_label}</> },
+    { key: 'bystander_name', header: 'Bystander', render: r => (
+      <span>{r.bystander_name || '—'}{r.bystander_number && <span className={styles.reason}>{r.bystander_number}</span>}</span>
+    ) },
+    { key: 'status', header: 'Status', render: r => <StatusBadge status={r.status === 'open' ? 'active' : r.status} /> },
+  ];
+
+  const actions = (r) => (
+    <div className={styles.rowActions}>
+      <select className={styles.statusSelect} aria-label={`Change status for ${r.patient_name}`} value={r.status}
+        onChange={(e) => handleStatusChange(r.id, e.target.value)}>
+        <option value="open">Open</option>
+        <option value="fulfilled">Fulfilled</option>
+        <option value="closed">Closed</option>
+      </select>
+      <Button size="sm" variant="danger" onClick={() => handleDelete(r.id)} aria-label={`Delete request for ${r.patient_name}`}>
+        <Trash2 size={16} aria-hidden="true" />
+      </Button>
+    </div>
+  );
+
+  const tabs = [
+    { value: 'active', label: 'Active', count: counts.active },
+    { value: 'fulfilled', label: 'Fulfilled', count: counts.fulfilled },
+    { value: 'closed', label: 'Closed', count: counts.closed },
+  ];
 
   return (
-    <div className={styles.pageContainer}>
-      <h1 className={styles.pageTitle}>Blood Request Management</h1>
+    <div className={styles.page}>
+      <PageHeader title="Blood requests" description="Create and manage blood requests."
+        actions={<Button onClick={() => setShowForm(true)}><Plus size={18} aria-hidden="true" />New request</Button>} />
 
-      {error && <div className={styles.messageError}>{error}</div>}
+      {error && <ErrorState message={error} onRetry={fetchRequests} />}
 
-      {/* --- Create Request Form --- */}
-      <form onSubmit={handleCreate} className={styles.adminForm}>
-        <h3><PlusCircle size={24} /> Create New Request</h3>
+      <Tabs tabs={tabs} value={tab} onChange={setTab} label="Request status" />
 
-        <div className={styles.formGrid}>
-          {/* Section 1: Patient Details */}
-          <div className={styles.formGroup}>
-            <label>Patient Name</label>
-            <input
-              name="patient_name"
-              value={formData.patient_name}
-              onChange={handleChange}
-              placeholder="e.g. Moosakutty Hydrose"
-              required
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label>Patient ID</label>
-            <input
-              name="patient_id"
-              value={formData.patient_id}
-              onChange={handleChange}
-              placeholder="e.g. 123940"
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label>Patient Age</label>
-            <input
-              type="number"
-              name="patient_age"
-              value={formData.patient_age}
-              onChange={handleChange}
-              placeholder="e.g. 45"
-              min="0"
-              max="120"
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label>Required Date</label>
-            <input
-              type="date"
-              name="required_date"
-              value={formData.required_date}
-              onChange={handleChange}
-              required
-            />
-          </div>
-
-          {/* Section 2: Medical Requirements */}
-          {/* Section 2: Medical Requirements */}
-          <div className={styles.formGroup}>
-            <label>Blood Group</label>
-            <CustomSelect
-              name="required_blood_group"
-              value={formData.required_blood_group}
-              onChange={val => {
-                setFormData(prev => ({ ...prev, required_blood_group: val }));
-              }}
-              options={['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map(g => ({ label: g, value: g }))}
-            />
-          </div>
-
-          <div className={styles.formGroup}>
-            <label>Units Required</label>
-            <input
-              type="number"
-              name="units_required"
-              value={formData.units_required}
-              onChange={handleChange}
-              min="1"
-              required
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label>Reason / Case</label>
-            <input
-              name="reason"
-              value={formData.reason}
-              onChange={handleChange}
-              placeholder="e.g. Accident, Surgery"
-            />
-          </div>
-
-          {/* Section 3: Hospital & Bystander */}
-          <div className={styles.formGroup} style={{ gridColumn: 'span 2' }}>
-            <label>Hospital Name</label>
-            <input
-              name="hospital_name"
-              value={formData.hospital_name}
-              onChange={handleChange}
-              placeholder="e.g. Lakeshore Hospital Eranakulam"
-              required
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label>Bystander Name</label>
-            <input
-              name="bystander_name"
-              value={formData.bystander_name}
-              onChange={handleChange}
-              placeholder="e.g. Minhaj"
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label>Bystander Number</label>
-            <input
-              type="tel"
-              name="bystander_number"
-              value={formData.bystander_number}
-              onChange={handleChange}
-              placeholder="e.g. 9876543210"
-              pattern="[0-9]{10}"
-              maxLength="10"
-              minLength="10"
-              title="Phone number must be exactly 10 digits"
-            />
-          </div>
-        </div>
-
-        {/* --- MAP LINK SECTION --- */}
-        <div className={styles.mapSection} style={{ border: 'none', padding: '0', background: 'transparent' }}>
-          <div className={styles.formGroup} style={{ gridColumn: 'span 2' }}>
-            <label>Google Maps Link (Optional)</label>
-            <input
-              name="google_maps_link"
-              value={formData.google_maps_link}
-              onChange={handleChange}
-              placeholder="Paste Google Maps link here..."
-            />
-          </div>
-        </div>
-
-        <button type="submit" className={styles.formButton} disabled={isSubmitting}>
-          {isSubmitting ? 'Publishing...' : 'Publish Request'}
-        </button>
-      </form>
-
-      {/* --- Request List --- */}
-      <div className={styles.listContainer}>
-        <h3>Active Requests ({requests.length})</h3>
-        {isLoading ? <p style={{ padding: '2rem' }}>Loading requests...</p> : (
-          <table className={styles.adminTable}>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Patient Details</th>
-                <th>Hospital & Reason</th>
-                <th>Requirement</th>
-                <th>Bystander</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {requests.map((req) => (
-                <tr key={req.id}>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#555' }}>
-                      <Calendar size={14} />
-                      {new Date(req.required_date || req.createdAt).toLocaleDateString('en-IN')}
-                    </div>
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: 'bold', fontSize: '1rem', color: '#1e293b' }}>
-                      {req.patient_name} <span style={{ fontWeight: 'normal', fontSize: '0.85rem', color: '#666' }}>({req.patient_age ? `${req.patient_age} yrs` : 'N/A'})</span>
-                    </div>
-                    <div style={{ fontSize: '0.8rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <FileText size={12} /> ID: {req.patient_id || '-'}
-                    </div>
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: '600', color: '#334155' }}>
-                      {req.hospital_name}
-                      {/* Map Link */}
-                      {req.google_maps_link && (
-                        <button
-                          onClick={() => openGoogleMaps(req.google_maps_link)}
-                          className={styles.inlineMapBtn}
-                          title="View Location"
-                        >
-                          <MapIcon size={14} />
-                        </button>
-                      )}
-                    </div>
-                    <div style={{ fontSize: '0.85rem', color: '#ef4444', marginTop: '2px' }}>
-                      {req.reason ? `(${req.reason})` : ''}
-                    </div>
-                  </td>
-                  <td>
-                    <span className={styles.bloodBadge}>{req.required_blood_group}</span>
-                    <span style={{ marginLeft: '8px', fontWeight: '600', color: '#334155' }}>{req.units_required} Units</span>
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <User size={14} color="#64748b" /> {req.bystander_name || '-'}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: '#64748b' }}>
-                      <Phone size={12} /> {req.bystander_number || '-'}
-                    </div>
-                  </td>
-                  <td>
-                    <div style={{ width: '130px' }}>
-                      <CustomSelect
-                        value={req.status}
-                        onChange={(val) => handleStatusChange(req.id, val)}
-                        options={[
-                          { label: "Open", value: "open" },
-                          { label: "Fulfilled", value: "fulfilled" },
-                          { label: "Closed", value: "closed" }
-                        ]}
-                      />
-                    </div>
-                  </td>
-                  <td>
-                    <button
-                      onClick={() => handleDelete(req.id)}
-                      className={styles.deleteButton}
-                      title="Delete Request"
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+      <div className={styles.tableArea}>
+        <DataTable columns={columns} rows={rows} actions={actions} loading={isLoading} caption="Blood requests"
+          searchKeys={['patient_name', 'hospital_name', 'required_blood_group', 'bystander_name', 'reason']}
+          empty={<EmptyState title={`No ${tab} requests`}>Requests with this status will appear here.</EmptyState>} />
       </div>
+
+      {showForm && (
+        <Modal title="New blood request" onClose={closeForm}
+          footer={<>
+            <Button variant="secondary" onClick={closeForm}>Cancel</Button>
+            <Button type="submit" form="new-request-form" loading={isSubmitting}>{isSubmitting ? 'Publishing...' : 'Publish request'}</Button>
+          </>}>
+          <form id="new-request-form" onSubmit={handleCreate} className={styles.form}>
+            <Field label="Patient name" name="patient_name" value={formData.patient_name} onChange={handleChange} placeholder="e.g. Moosakutty Hydrose" required data-autofocus />
+            <div className={styles.row}>
+              <Field label="Patient ID" name="patient_id" value={formData.patient_id} onChange={handleChange} placeholder="e.g. 123940" />
+              <Field label="Patient age" type="number" name="patient_age" value={formData.patient_age} onChange={handleChange} min="0" max="120" />
+            </div>
+            <div className={styles.row}>
+              <Field as="select" label="Blood group" name="required_blood_group" value={formData.required_blood_group} onChange={handleChange}>
+                {GROUPS.map(g => <option key={g} value={g}>{g}</option>)}
+              </Field>
+              <Field label="Units required" type="number" name="units_required" value={formData.units_required} onChange={handleChange} min="1" required />
+            </div>
+            <Field label="Required date" type="date" name="required_date" value={formData.required_date} onChange={handleChange} required />
+            <Field label="Reason / case" name="reason" value={formData.reason} onChange={handleChange} placeholder="e.g. Accident, Surgery" />
+            <Field label="Hospital name" name="hospital_name" value={formData.hospital_name} onChange={handleChange} placeholder="e.g. Lakeshore Hospital Ernakulam" required />
+            <div className={styles.row}>
+              <Field label="Bystander name" name="bystander_name" value={formData.bystander_name} onChange={handleChange} />
+              <Field label="Bystander number" type="tel" name="bystander_number" value={formData.bystander_number} onChange={handleChange}
+                pattern="[0-9]{10}" maxLength="10" minLength="10" title="Phone number must be exactly 10 digits" hint="10 digits" />
+            </div>
+            <Field label="Google Maps link (optional)" name="google_maps_link" value={formData.google_maps_link} onChange={handleChange} placeholder="Paste Google Maps link" />
+          </form>
+        </Modal>
+      )}
     </div>
   );
 };

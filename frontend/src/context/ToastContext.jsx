@@ -16,7 +16,7 @@ export const ToastProvider = ({ children }) => {
     const [toasts, setToasts] = useState([]);
 
     const addToast = useCallback((type, title, message, duration) => {
-        const id = Date.now().toString();
+        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         setToasts(prev => [...prev, { id, type, title, message, duration }]);
     }, []);
 

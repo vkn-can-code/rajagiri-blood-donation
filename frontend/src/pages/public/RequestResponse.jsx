@@ -5,14 +5,15 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { getAllOpenRequests, submitResponse } from '../../services/publicService';
 import styles from './RequestResponse.module.css';
-import Spinner from '../common/Spinner';
-import Swal from 'sweetalert2';
-import { Droplet, User, MapPin, CheckCircle, AlertCircle, ExternalLink } from 'lucide-react';
+import { MapPin, ExternalLink } from 'lucide-react';
+import { Button, Card, Field, ErrorState, Skeleton } from '../../components/ui';
+import { useToast } from '../../context/ToastContext';
 
 const RequestResponse = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const toast = useToast();
 
   const [request, setRequest] = useState(null);
   const [isPageLoading, setIsPageLoading] = useState(true);
@@ -75,12 +76,7 @@ const RequestResponse = () => {
 
     try {
       await submitResponse(id, message);
-      await Swal.fire({
-        title: 'Thank You!',
-        text: 'Your response has been recorded. A volunteer will contact you.',
-        icon: 'success',
-        confirmButtonColor: 'var(--primary)'
-      });
+      toast.success('Your response has been recorded. A volunteer will contact you.', 'Thank you!');
       navigate('/dashboard');
     } catch (err) {
       setError(err.message || "Failed to submit response.");
@@ -89,15 +85,18 @@ const RequestResponse = () => {
     }
   };
 
-  if (isPageLoading) return <div style={{ marginTop: '4rem' }}><Spinner /></div>;
+  if (isPageLoading) {
+    return (
+      <div className={styles.page} aria-busy="true">
+        <Card className={styles.stack}><Skeleton width={80} height={40} /><Skeleton height={20} /><Skeleton height={20} /></Card>
+      </div>
+    );
+  }
 
   if (!request && !isPageLoading) {
     return (
-      <div className={styles.pageContainer}>
-        <div className={styles.errorMessage}>
-          <AlertCircle size={20} style={{ verticalAlign: 'middle', marginRight: '10px' }} />
-          Request not found or expired.
-        </div>
+      <div className={styles.page}>
+        <ErrorState message="Request not found or expired." />
       </div>
     );
   }
@@ -132,150 +131,81 @@ const RequestResponse = () => {
   }
 
   return (
-    <div className={styles.pageContainer}>
+    <div className={styles.page}>
+      <h1 className={styles.title}>Respond to request</h1>
 
-      {/* --- Left: Request Details Card --- */}
-      <div className={styles.detailsCard}>
-        <div className={styles.headerBg}>
-          <div className={styles.bloodGroupLarge}>{request.required_blood_group}</div>
-          <div className={styles.reqTitle}>Urgent Requirement</div>
+      <Card className={styles.summary} as="section" aria-label="Request summary">
+        <div className={styles.summaryTop}>
+          <span className={styles.bloodBadge} aria-label={`Blood group ${request.required_blood_group}`}>{request.required_blood_group}</span>
+          <div>
+            <h2 className={styles.hospital}>{request.hospital_name}</h2>
+            <p className={styles.units}>{request.units_required} {Number(request.units_required) === 1 ? 'unit' : 'units'} needed</p>
+          </div>
         </div>
-
-        <div className={styles.infoBody}>
-          <div className={styles.infoRow}>
-            <User className={styles.icon} size={20} color="#64748b" />
-            <div>
-              <div className={styles.infoLabel}>Patient</div>
-              <strong>{request.patient_name}</strong>
-            </div>
-          </div>
-
-          <div className={styles.infoRow}>
-            <Droplet className={styles.icon} size={20} color="#64748b" />
-            <div>
-              <div className={styles.infoLabel}>Units</div>
-              <strong>{request.units_required} Units Needed</strong>
-            </div>
-          </div>
-
-          <div className={styles.infoRow}>
-            <MapPin className={styles.icon} size={20} color="#64748b" />
-            <div>
-              <div className={styles.infoLabel}>Hospital</div>
-              <strong>{request.hospital_name}</strong>
-            </div>
-          </div>
-
-          {/* Map Link */}
-          {request.google_maps_link && (
-            <div className={styles.mapPreview} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc' }}>
-              <a 
-                href={request.google_maps_link}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ textDecoration: 'none', color: '#0f172a', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '8px' }}
-              >
-                <MapPin size={20} color="var(--primary)" />
-                Open in Google Maps <ExternalLink size={16} />
-              </a>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* --- Right: Action Form --- */}
-      <div className={styles.formCard}>
-        <h2 className={styles.formTitle}>
-          <CheckCircle size={28} color="var(--primary)" /> I Can Help
-        </h2>
-        <p className={styles.formSubtitle}>
-          Thank you for stepping up. Please confirm your eligibility before volunteering.
-        </p>
-
-        {error && <div className={styles.errorMessage}>{error}</div>}
-        
-        {!isCompatible && (
-          <div className={styles.errorMessage} style={{ backgroundColor: '#fef2f2', color: '#b91c1c', border: '1px solid #fca5a5' }}>
-            <AlertCircle size={20} style={{ verticalAlign: 'middle', marginRight: '10px' }} />
-            {compatibilityMessage}
-          </div>
+        <dl className={styles.details}>
+          <div><dt>Patient</dt><dd>{request.patient_name}</dd></div>
+        </dl>
+        {request.google_maps_link && (
+          <a className={styles.mapLink} href={request.google_maps_link} target="_blank" rel="noopener noreferrer">
+            <MapPin size={18} aria-hidden="true" />Open in Google Maps<ExternalLink size={14} aria-hidden="true" />
+            <span className="sr-only"> (opens in new tab)</span>
+          </a>
         )}
+      </Card>
 
-        <form onSubmit={handleSubmit}>
+      <Card className={styles.stack} as="section" aria-label="Volunteer form">
+        <h2 className={styles.formTitle}>I can help</h2>
+        <p className={styles.formSub}>Thank you for stepping up. Please confirm your eligibility before volunteering.</p>
 
-          {/* Eligibility Checklist */}
-          <div className={styles.checklist}>
-            <div className={styles.checklistTitle}>Eligibility Check</div>
+        {error && <ErrorState message={error} />}
+        {!isCompatible && <ErrorState message={compatibilityMessage} />}
 
+        <form onSubmit={handleSubmit} className={styles.form}>
+          <fieldset className={styles.checklist}>
+            <legend className={styles.legend}>Eligibility check</legend>
             <label className={styles.checkItem}>
               <input type="checkbox" checked={checks.age} onChange={() => handleCheck('age')} />
-              <span className={styles.checkText}>I am between 18 and 65 years old.</span>
+              <span>I am between 18 and 65 years old.</span>
             </label>
-
             <label className={styles.checkItem}>
               <input type="checkbox" checked={checks.weight} onChange={() => handleCheck('weight')} />
-              <span className={styles.checkText}>I weigh at least 45 kg (100 lbs).</span>
+              <span>I weigh at least 45 kg (100 lbs).</span>
             </label>
-
             <label className={styles.checkItem}>
               <input type="checkbox" checked={checks.health} onChange={() => handleCheck('health')} />
-              <span className={styles.checkText}>I am in good health and have no cold/flu/fever.</span>
+              <span>I am in good health and have no cold/flu/fever.</span>
             </label>
-
             <label className={styles.checkItem}>
               <input type="checkbox" checked={checks.dental} onChange={() => handleCheck('dental')} />
-              <span className={styles.checkText}>No recent dental surgery, root canal, or dengue history.</span>
+              <span>No recent dental surgery, root canal, or dengue history.</span>
             </label>
-
             <label className={styles.checkItem}>
               <input type="checkbox" checked={checks.thyroid} onChange={() => handleCheck('thyroid')} />
-              <span className={styles.checkText}>No Thyroid or other significant health issues.</span>
+              <span>No Thyroid or other significant health issues.</span>
             </label>
-
             <label className={styles.checkItem}>
               <input type="checkbox" checked={checks.antibiotics} onChange={() => handleCheck('antibiotics')} />
-              <span className={styles.checkText}>Have NOT taken Antibiotics in the last 2 weeks.</span>
+              <span>Have NOT taken Antibiotics in the last 2 weeks.</span>
             </label>
-
             <label className={styles.checkItem}>
               <input type="checkbox" checked={checks.periods} onChange={() => handleCheck('periods')} />
-              <span className={styles.checkText}>Not prohibited due to menstruation (as per local guidelines).</span>
+              <span>Not prohibited due to menstruation (as per local guidelines).</span>
             </label>
-
             <label className={styles.checkItem}>
               <input type="checkbox" checked={checks.substances} onChange={() => handleCheck('substances')} />
-              <span className={styles.checkText}>No smoking, drinking, or recreational drugs in last 48 hrs.</span>
+              <span>No smoking, drinking, or recreational drugs in last 48 hrs.</span>
             </label>
-          </div>
+          </fieldset>
 
-          <div className={styles.formGroup}>
-            <label className={styles.label}>Message (Optional)</label>
-            <textarea
-              rows="3"
-              className={styles.textarea}
-              placeholder="E.g., I can reach the hospital in 30 mins..."
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-            />
-          </div>
+          <Field as="textarea" rows={3} label="Message (optional)" placeholder="E.g., I can reach the hospital in 30 mins..."
+            value={message} onChange={(e) => setMessage(e.target.value)} />
 
-          <button
-            type="submit"
-            className={styles.submitBtn}
-            disabled={!allChecksPassed || isSubmitting || !isCompatible}
-            style={!isCompatible ? { backgroundColor: '#cbd5e1', cursor: 'not-allowed' } : {}}
-          >
-            {isSubmitting ? 'Confirming...' : 'Confirm Donation'}
-          </button>
-
-          {!allChecksPassed && (
-            <p style={{ fontSize: '0.85rem', color: '#94a3b8', marginTop: '10px', textAlign: 'center' }}>
-              * You must check all eligibility boxes to proceed.
-            </p>
-          )}
+          <Button type="submit" block loading={isSubmitting} disabled={!allChecksPassed || !isCompatible}>
+            {isSubmitting ? 'Confirming...' : 'Confirm donation'}
+          </Button>
+          {!allChecksPassed && <p className={styles.note}>Tick every eligibility box to continue.</p>}
         </form>
-      </div>
-
+      </Card>
     </div>
   );
 };

@@ -1,156 +1,132 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Building2, Plus } from 'lucide-react';
 import { getAllUsers } from '../../services/adminService';
-import api from '../../services/api'; // Using raw api for new endpoints if service fn not added yet
+import api from '../../services/api';
+import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmationContext';
+import { PageHeader, DataTable, EmptyState, ErrorState, Button, Modal, Field } from '../../components/ui';
 import styles from './DepartmentManagement.module.css';
-import CustomSelect from '../../components/common/CustomSelect';
-import { showSuccess, showError, showConfirm } from '../../utils/swalUtils';
 
 const DepartmentManagement = () => {
-    const [departments, setDepartments] = useState([]);
-    const [facultyList, setFacultyList] = useState([]);
-    const [loading, setLoading] = useState(true);
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [departments, setDepartments] = useState([]);
+  const [facultyList, setFacultyList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [deptName, setDeptName] = useState('');
+  const [headFaculty, setHeadFaculty] = useState('');
 
-    // Form State
-    const [deptName, setDeptName] = useState('');
-    const [headFaculty, setHeadFaculty] = useState('');
-    const [message, setMessage] = useState('');
+  const loadData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const [deptRes, usersRes] = await Promise.all([api.get('/admin/departments'), getAllUsers()]);
+      setDepartments(deptRes.data);
+      setFacultyList(usersRes.filter(u => u.role === 'faculty_admin'));
+    } catch (err) {
+      console.error('Failed to load departments/faculty', err);
+      setError(err.response?.data?.message || err.message || 'Failed to load departments.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-    // Fetch Data
-    const loadData = async () => {
-        try {
-            setLoading(true);
-            const [deptRes, usersRes] = await Promise.all([
-                api.get('/admin/departments'),
-                getAllUsers()
-            ]);
+  useEffect(() => { loadData(); }, [loadData]);
 
-            setDepartments(deptRes.data);
-            // Filter only faculty_admin for selection as Department Incharge
-            setFacultyList(usersRes.filter(u => u.role === 'faculty_admin'));
-        } catch (err) {
-            console.error("Failed to load departments/faculty", err);
-        } finally {
-            setLoading(false);
-        }
-    };
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.post('/admin/departments', { name: deptName, head_faculty_id: headFaculty || null });
+      toast.success('Department created.');
+      setDeptName('');
+      setHeadFaculty('');
+      setCreating(false);
+      loadData();
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to create department.', 'Submission failed');
+    } finally { setBusy(false); }
+  };
 
-    useEffect(() => {
-        loadData();
-    }, []);
+  const handleAssignHead = async (dept, facultyId) => {
+    const selected = facultyList.find(f => String(f.id) === String(facultyId));
+    const ok = await confirm({
+      title: 'Change department head?',
+      message: `Assign ${selected?.name} as head of ${dept.name}? The current head will be replaced.`,
+      confirmText: 'Assign head',
+      type: 'primary',
+    });
+    if (!ok) return;
+    try {
+      await api.put(`/admin/departments/${dept.id}/assign-faculty`, { facultyId });
+      toast.success(`${selected?.name} is now head of ${dept.name}.`);
+      loadData();
+    } catch (err) {
+      toast.error('Failed to update department head.', 'Update failed');
+    }
+  };
 
-    const handleCreate = async (e) => {
-        e.preventDefault();
-        try {
-            await api.post('/admin/departments', {
-                name: deptName,
-                head_faculty_id: headFaculty || null
-            });
-            showSuccess('Department Created', 'Department created successfully!');
-            setDeptName('');
-            setHeadFaculty('');
-            loadData(); // Refresh list
-        } catch (err) {
-            console.error(err);
-            showError('Submission Failed', 'Failed to create department.');
-        }
-    };
+  const rows = useMemo(() => departments.map(d => ({
+    ...d, head: d.HeadFaculty?.name || '', batchCount: d.Batches ? d.Batches.length : 0,
+  })), [departments]);
 
-    const handleAssignHead = async (deptId, newFacultyId) => {
-        try {
-            await api.put(`/admin/departments/${deptId}/assign-faculty`, {
-                facultyId: newFacultyId
-            });
-            loadData();
-        } catch (err) {
-            showError("Update Failed", "Failed to update department head.");
-        }
-    };
+  const columns = [
+    { key: 'name', header: 'Name' },
+    { key: 'head', header: 'Department incharge', render: d => d.head || <span className={styles.unassigned}>Unassigned</span> },
+    { key: 'batchCount', header: 'Batches' },
+  ];
 
-    return (
-        <div className={styles.container}>
-            <h2>Department Management</h2>
+  const openCreate = () => setCreating(true);
 
-            {/* Create Department Form */}
-            <div className={styles.card}>
-                <h3>Create New Department</h3>
-                <form onSubmit={handleCreate} className={styles.form}>
-                    <div className={styles.formGroup}>
-                        <label>Department Name</label>
-                        <input
-                            type="text"
-                            value={deptName}
-                            onChange={e => setDeptName(e.target.value)}
-                            placeholder="e.g. Computer Science"
-                            required
-                        />
-                    </div>
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        title="Department management"
+        description="Create departments and choose who heads each one."
+        actions={<Button onClick={openCreate}><Plus size={18} aria-hidden="true" />New department</Button>}
+      />
+      {error && <ErrorState message={error} onRetry={loadData} />}
 
+      <DataTable
+        caption="Departments"
+        columns={columns}
+        rows={rows}
+        loading={loading}
+        searchKeys={['name', 'head']}
+        pageSize={10}
+        actions={d => (
+          <div className={styles.assign}>
+            <label htmlFor={`head-${d.id}`} className="sr-only">Change head of {d.name}</label>
+            <select id={`head-${d.id}`} value="" onChange={e => e.target.value && handleAssignHead(d, e.target.value)}>
+              <option value="">Change head…</option>
+              {facultyList.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+          </div>
+        )}
+        empty={<EmptyState icon={Building2} title="No departments yet" action={<Button onClick={openCreate}>Create the first department</Button>}>Departments contain batches and have a faculty head.</EmptyState>}
+      />
 
-
-                    <div className={styles.formGroup}>
-                        <label>Department Incharge (Faculty)</label>
-                        <CustomSelect
-                            value={headFaculty}
-                            onChange={(val) => setHeadFaculty(val)}
-                            options={facultyList.map(f => ({ label: `${f.name} (${f.email})`, value: f.id }))}
-                            placeholder="-- Select Faculty --"
-                        />
-                    </div>
-
-                    <button type="submit" className={styles.btn}>Create Department</button>
-                </form>
-                {message && <p className={styles.msg}>{message}</p>}
-            </div>
-
-            {/* List Departments */}
-            <div className={styles.list}>
-                <h3>Current Departments</h3>
-                {loading ? <p>Loading...</p> : (
-                    <table className={styles.table}>
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>Name</th>
-                                <th>Department Incharge</th>
-                                <th>Total Batches</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {departments.map(dept => (
-                                <tr key={dept.id}>
-                                    <td>{dept.id}</td>
-                                    <td>{dept.name}</td>
-                                    <td>
-                                        {dept.HeadFaculty ? dept.HeadFaculty.name : <span style={{ color: 'red' }}>Unassigned</span>}
-                                    </td>
-                                    <td style={{ textAlign: 'center', fontWeight: 'bold' }}>
-                                        {dept.Batches ? dept.Batches.length : 0}
-                                    </td>
-                                    <td>
-                                        <div style={{ width: '200px' }}>
-                                            <CustomSelect
-                                                value=""
-                                                onChange={async (val) => {
-                                                    const selectedFaculty = facultyList.find(f => f.id === val);
-                                                    const confirmed = await showConfirm("Reassign Head?", `Assign ${selectedFaculty?.name} as Head of ${dept.name}?`);
-                                                    if (confirmed) {
-                                                        handleAssignHead(dept.id, val);
-                                                    }
-                                                }}
-                                                options={facultyList.map(f => ({ label: f.name, value: f.id }))}
-                                                placeholder="Change Head..."
-                                            />
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </div>
-        </div>
-    );
+      {creating && (
+        <Modal title="Create department" onClose={() => setCreating(false)}
+          footer={<>
+            <Button variant="secondary" onClick={() => setCreating(false)}>Cancel</Button>
+            <Button type="submit" form="dept-create" loading={busy}>Create department</Button>
+          </>}>
+          <form id="dept-create" onSubmit={handleCreate}>
+            <Field label="Department name" required data-autofocus placeholder="e.g. Computer Science" value={deptName} onChange={e => setDeptName(e.target.value)} />
+            <Field as="select" label="Department incharge (faculty)" value={headFaculty} onChange={e => setHeadFaculty(e.target.value)}>
+              <option value="">Select faculty</option>
+              {facultyList.map(f => <option key={f.id} value={f.id}>{f.name} ({f.email})</option>)}
+            </Field>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
 };
 
 export default DepartmentManagement;

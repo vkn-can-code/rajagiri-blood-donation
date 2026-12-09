@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmationContext';
 import styles from './EmailManagement.module.css';
-import { Send, Clock, AlertCircle, XCircle } from 'lucide-react';
+import { Send, Clock, PenSquare, XCircle, Mail } from 'lucide-react';
 import axios from 'axios';
+import { PageHeader, Card, Tabs, DataTable, EmptyState, ErrorState, Button, Field, StatusBadge } from '../../components/ui';
 
 const EMAIL_TEMPLATES = [
   {
@@ -79,68 +80,63 @@ const EMAIL_TEMPLATES = [
   }
 ];
 
+const formatDateTime = (dateString) => {
+  if (!dateString) return 'N/A';
+  return new Date(dateString).toLocaleString(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+};
+
+const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
+
 const EmailManagement = () => {
   const { user } = useAuth();
-  const { showToast } = useToast();
+  const toast = useToast();
   const confirm = useConfirm();
-  
-  const [activeTab, setActiveTab] = useState('sent'); // 'sent', 'scheduled', 'compose'
+
+  const [activeTab, setActiveTab] = useState('sent');
   const [emails, setEmails] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
   const [selectedTemplate, setSelectedTemplate] = useState('custom');
-  
-  // Pagination
+  const [sending, setSending] = useState(false);
+  const [formError, setFormError] = useState('');
+
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-
-  // Recipient Category State
   const [recipientCategory, setRecipientCategory] = useState('custom');
+  const [formData, setFormData] = useState({ to: '', subject: '', message: '', scheduled_at: '' });
 
-  // Compose Form
-  const [formData, setFormData] = useState({
-    to: '',
-    subject: '',
-    message: '',
-    scheduled_at: ''
-  });
+  const fetchEmails = useCallback(async (status) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await axios.get('/api/admin/emails', {
+        params: { status, page, limit: 10 },
+        headers: authHeaders(),
+      });
+      setEmails(res.data.data);
+      setTotalPages(res.data.totalPages);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to fetch emails.');
+    } finally {
+      setLoading(false);
+    }
+  }, [page]);
 
   useEffect(() => {
     if (activeTab === 'sent' || activeTab === 'scheduled') {
       fetchEmails(activeTab === 'sent' ? 'history' : 'scheduled');
     }
-  }, [activeTab, page]);
-
-  const fetchEmails = async (status) => {
-    setLoading(true);
-    try {
-      const res = await axios.get('/api/admin/emails', {
-        params: { status, page, limit: 10 },
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      });
-      setEmails(res.data.data);
-      setTotalPages(res.data.totalPages);
-    } catch (error) {
-      showToast('Failed to fetch emails', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [activeTab, fetchEmails]);
 
   const handleTemplateChange = (e) => {
     const templateId = e.target.value;
     setSelectedTemplate(templateId);
-    
     const template = EMAIL_TEMPLATES.find(t => t.id === templateId);
-    if (template) {
-      setFormData(prev => ({
-        ...prev,
-        subject: template.subject,
-        message: template.defaultMessage
-      }));
-    }
+    if (template) setFormData(prev => ({ ...prev, subject: template.subject, message: template.defaultMessage }));
   };
 
-  // Helper to get the rendered HTML for preview/submit
   const getRenderedHtml = () => {
     const template = EMAIL_TEMPLATES.find(t => t.id === selectedTemplate);
     if (!template) return formData.message;
@@ -149,255 +145,162 @@ const EmailManagement = () => {
 
   const handleComposeSubmit = async (e) => {
     e.preventDefault();
-    
-    // Determine the actual 'to' target based on the dropdown category
-    let finalRecipient = recipientCategory === 'custom' ? formData.to : `CATEGORY:${recipientCategory}`;
-
+    const finalRecipient = recipientCategory === 'custom' ? formData.to : `CATEGORY:${recipientCategory}`;
     if (!finalRecipient || !formData.subject || (!formData.message && !getRenderedHtml())) {
-      return showToast('Please fill out all required fields.', 'error');
+      setFormError('Please fill out all required fields.');
+      return;
     }
-
+    setFormError('');
+    setSending(true);
     try {
-      // Package up the API payload using the computed HTML
       const payload = {
         to: finalRecipient,
         subject: formData.subject,
         html: getRenderedHtml(),
-        scheduled_at: formData.scheduled_at
+        scheduled_at: formData.scheduled_at,
       };
-
-      await axios.post('/api/admin/emails/schedule', payload, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      });
-      
-      showToast(formData.scheduled_at ? 'Email scheduled successfully!' : 'Email sent successfully!', 'success');
+      await axios.post('/api/admin/emails/schedule', payload, { headers: authHeaders() });
+      toast.success(formData.scheduled_at ? 'Email scheduled.' : 'Email sent.');
       setFormData({ to: '', subject: '', message: '', scheduled_at: '' });
       setSelectedTemplate('custom');
       setRecipientCategory('custom');
       setActiveTab(formData.scheduled_at ? 'scheduled' : 'sent');
       setPage(1);
-    } catch (error) {
-      showToast(error.response?.data?.message || 'Failed to dispatch email.', 'error');
-      // Force history refresh in case the dispatch failed synchronously and was logged
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to dispatch email.');
       setActiveTab('sent');
       setPage(1);
+    } finally {
+      setSending(false);
     }
   };
 
-  const handleCancelEmail = async (id) => {
-    const isConfirmed = await confirm("Are you sure you want to cancel this scheduled email?");
-    if (!isConfirmed) return;
-
-    try {
-      await axios.delete(`/api/admin/emails/${id}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      });
-      showToast('Scheduled email cancelled.', 'success');
-      fetchEmails('scheduled');
-    } catch (error) {
-      showToast('Failed to cancel email', 'error');
-    }
-  };
-
-  const formatDate = (dateString) => {
-    if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleString(undefined, { 
-      year: 'numeric', month: 'short', day: 'numeric', 
-      hour: '2-digit', minute: '2-digit' 
+  const handleCancelEmail = async (email) => {
+    const ok = await confirm({
+      title: 'Cancel scheduled email?',
+      message: `The email "${email.subject}" to ${email.recipient_email} will not be sent. This cannot be undone.`,
+      confirmText: 'Cancel email',
+      cancelText: 'Keep scheduled',
+      type: 'danger',
     });
+    if (!ok) return;
+    try {
+      await axios.delete(`/api/admin/emails/${email.id}`, { headers: authHeaders() });
+      toast.success('Scheduled email cancelled.');
+      fetchEmails('scheduled');
+    } catch (err) {
+      toast.error('Failed to cancel email.');
+    }
   };
 
   if (!user || (user.role !== 'super_admin' && user.role !== 'admin')) {
-    return <div className={styles.error}>Unauthorized Access</div>;
+    return <div className={styles.container}><ErrorState message="Unauthorized access." /></div>;
   }
+
+  const tabs = [
+    { value: 'sent', label: 'History log' },
+    { value: 'scheduled', label: 'Scheduled' },
+    { value: 'compose', label: 'Compose' },
+  ];
+
+  const columns = [
+    { key: 'subject', header: 'Subject' },
+    { key: 'recipient_email', header: 'To', render: e => <span className={styles.wrap}>{e.recipient_email}</span> },
+    activeTab === 'sent'
+      ? { key: 'date', header: 'Date', render: e => formatDateTime(e.sent_at || e.createdAt) }
+      : { key: 'scheduled_at', header: 'Scheduled for', render: e => formatDateTime(e.scheduled_at) },
+    { key: 'status', header: 'Status', render: e => (
+      <div>
+        <StatusBadge status={e.status === 'sent' ? 'approved' : e.status === 'scheduled' ? 'pending' : 'rejected'} label={e.status} />
+        {e.error_message && <div className={styles.errText}>{e.error_message}</div>}
+      </div>
+    ) },
+  ];
+
+  const rows = emails.map(e => ({ ...e, date: e.sent_at || e.createdAt }));
 
   return (
     <div className={styles.container}>
-      <div className={styles.header}>
-        <h1>Email Management</h1>
-        <p>Monitor system emails, view scheduled tasks, and dispatch custom messages.</p>
-      </div>
+      <PageHeader
+        title="Email management"
+        description="Monitor system emails, review scheduled sends and dispatch custom messages."
+        actions={activeTab !== 'compose' && <Button onClick={() => setActiveTab('compose')}><PenSquare size={18} aria-hidden="true" />Compose email</Button>}
+      />
+      <Tabs label="Email views" tabs={tabs} value={activeTab} onChange={(v) => { setActiveTab(v); setPage(1); }} />
 
-      <div className={styles.tabs}>
-        <button 
-          className={`${styles.tabBtn} ${activeTab === 'sent' ? styles.active : ''}`}
-          onClick={() => { setActiveTab('sent'); setPage(1); }}
-        >
-          <Send size={16} /> History Log
-        </button>
-        <button 
-          className={`${styles.tabBtn} ${activeTab === 'scheduled' ? styles.active : ''}`}
-          onClick={() => { setActiveTab('scheduled'); setPage(1); }}
-        >
-          <Clock size={16} /> Scheduled
-        </button>
-        <button 
-          className={`${styles.tabBtn} ${activeTab === 'compose' ? styles.active : ''}`}
-          onClick={() => setActiveTab('compose')}
-        >
-          <AlertCircle size={16} /> Compose New
-        </button>
-      </div>
-
-      {/* LIST VIEW */}
-      {(activeTab === 'sent' || activeTab === 'scheduled') && (
-        <div className={styles.emailList}>
-          {loading ? (
-            <div className={styles.loading}>Loading emails...</div>
-          ) : emails.length === 0 ? (
-            <div className={styles.loading}>No emails found.</div>
-          ) : (
-            <>
-              {emails.map((email) => (
-                <div key={email.id} className={styles.emailItem}>
-                  <div className={styles.emailInfo}>
-                    <h3>{email.subject}</h3>
-                    <p><strong>To:</strong> {email.recipient_email}</p>
-                    {activeTab === 'sent' && <p><strong>Date:</strong> {formatDate(email.sent_at || email.createdAt)}</p>}
-                    {activeTab === 'scheduled' && <p><strong>Scheduled For:</strong> {formatDate(email.scheduled_at)}</p>}
-                    {email.error_message && <p className={styles.error}><strong>Error:</strong> {email.error_message}</p>}
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <span className={`${styles.statusBadge} ${
-                      email.status === 'sent' ? styles.statusSent : 
-                      email.status === 'scheduled' ? styles.statusScheduled : 
-                      styles.statusFailed
-                    }`}>
-                      {email.status}
-                    </span>
-                    {activeTab === 'scheduled' && (
-                      <button 
-                        className={styles.cancelBtn} 
-                        onClick={() => handleCancelEmail(email.id)}
-                      >
-                        <XCircle size={16} style={{ verticalAlign: 'middle', marginRight: '5px' }} />
-                        Cancel
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-
-              {totalPages > 1 && (
-                <div className={styles.pagination}>
-                  <button 
-                    className={styles.pageBtn} 
-                    disabled={page === 1}
-                    onClick={() => setPage(p => p - 1)}
-                  >
-                    Previous
-                  </button>
-                  <span>Page {page} of {totalPages}</span>
-                  <button 
-                    className={styles.pageBtn} 
-                    disabled={page === totalPages}
-                    onClick={() => setPage(p => p + 1)}
-                  >
-                    Next
-                  </button>
-                </div>
-              )}
-            </>
+      {activeTab !== 'compose' && (
+        <>
+          {error && <ErrorState message={error} onRetry={() => fetchEmails(activeTab === 'sent' ? 'history' : 'scheduled')} />}
+          <DataTable
+            caption={activeTab === 'sent' ? 'Sent email history' : 'Scheduled emails'}
+            columns={columns}
+            rows={rows}
+            loading={loading}
+            searchable={false}
+            pageSize={100}
+            actions={activeTab === 'scheduled' ? (e => (
+              <Button size="sm" variant="danger" aria-label={`Cancel scheduled email ${e.subject}`} onClick={() => handleCancelEmail(e)}>
+                <XCircle size={16} aria-hidden="true" />Cancel
+              </Button>
+            )) : undefined}
+            empty={<EmptyState icon={activeTab === 'sent' ? Mail : Clock} title={activeTab === 'sent' ? 'No emails sent yet' : 'Nothing scheduled'}>{activeTab === 'sent' ? 'Sent and failed emails appear here.' : 'Emails you schedule will wait here until they send.'}</EmptyState>}
+          />
+          {totalPages > 1 && (
+            <div className={styles.pagination}>
+              <Button size="sm" variant="secondary" disabled={page === 1} onClick={() => setPage(p => p - 1)}>Previous</Button>
+              <span>Page {page} of {totalPages}</span>
+              <Button size="sm" variant="secondary" disabled={page === totalPages} onClick={() => setPage(p => p + 1)}>Next</Button>
+            </div>
           )}
-        </div>
+        </>
       )}
 
-      {/* COMPOSE VIEW */}
       {activeTab === 'compose' && (
         <div className={styles.composeContainer}>
-          {/* Left Column: Form */}
-          <form className={styles.composeForm} onSubmit={handleComposeSubmit}>
-            
-            <div className={styles.formGroup}>
-              <label>Use Template</label>
-              <select 
-                className={styles.templateSelect}
-                value={selectedTemplate}
-                onChange={handleTemplateChange}
-              >
-                {EMAIL_TEMPLATES.map(t => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className={styles.formGroup}>
-              <label>Recipient Category *</label>
-              <select 
-                className={styles.templateSelect}
-                value={recipientCategory}
-                onChange={e => setRecipientCategory(e.target.value)}
-              >
-                <option value="custom">Specific Email Address</option>
-                <option value="all">All Activated Users</option>
+          <form onSubmit={handleComposeSubmit} className={styles.composeForm}>
+            <Card as="section" aria-labelledby="em-recipients">
+              <h2 id="em-recipients" className={styles.sectionTitle}>Recipients and template</h2>
+              <Field as="select" label="Template" value={selectedTemplate} onChange={handleTemplateChange}>
+                {EMAIL_TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </Field>
+              <Field as="select" label="Recipient category" required value={recipientCategory} onChange={e => setRecipientCategory(e.target.value)}>
+                <option value="custom">Specific email address</option>
+                <option value="all">All activated users</option>
                 <option value="student">Students</option>
                 <option value="faculty">Faculty</option>
                 <option value="volunteer">Volunteers</option>
                 <option value="admin">Administrators</option>
-              </select>
-            </div>
-
-            {recipientCategory === 'custom' && (
-              <div className={styles.formGroup}>
-                <label>Recipient Email *</label>
-                <input 
-                  type="email" 
-                  required 
-                  placeholder="user@example.com"
-                  value={formData.to}
-                  onChange={e => setFormData({...formData, to: e.target.value})}
-                />
+              </Field>
+              {recipientCategory === 'custom' && (
+                <Field label="Recipient email" type="email" required placeholder="user@example.com" value={formData.to} onChange={e => setFormData({ ...formData, to: e.target.value })} />
+              )}
+              {recipientCategory !== 'custom' && (
+                <p className={styles.warn}>This will email every user in the selected group.</p>
+              )}
+            </Card>
+            <Card as="section" aria-labelledby="em-content">
+              <h2 id="em-content" className={styles.sectionTitle}>Message</h2>
+              <Field label="Subject" required placeholder="Email subject" value={formData.subject} onChange={e => setFormData({ ...formData, subject: e.target.value })} />
+              <Field as="textarea" label="Message content" required rows={12} placeholder="Type your message here..." value={formData.message} onChange={e => setFormData({ ...formData, message: e.target.value })} />
+              <Field label="Schedule at (optional)" type="datetime-local" hint="Leave blank to send immediately." value={formData.scheduled_at} onChange={e => setFormData({ ...formData, scheduled_at: e.target.value })} />
+              {formError && <ErrorState message={formError} />}
+              <div className={styles.submitRow}>
+                <Button type="submit" loading={sending}><Send size={18} aria-hidden="true" />{formData.scheduled_at ? 'Schedule email' : 'Send email'}</Button>
               </div>
-            )}
-            <div className={styles.formGroup}>
-              <label>Subject *</label>
-              <input 
-                type="text" 
-                required 
-                placeholder="Email Subject"
-                value={formData.subject}
-                onChange={e => setFormData({...formData, subject: e.target.value})}
-              />
-            </div>
-            <div className={styles.formGroup}>
-              <label>Message Content *</label>
-              <textarea 
-                required 
-                rows="14"
-                placeholder="Type your message here..."
-                value={formData.message}
-                onChange={e => setFormData({...formData, message: e.target.value})}
-              />
-            </div>
-            <div className={styles.formGroup}>
-              <label>Schedule At (Optional)</label>
-              <input 
-                type="datetime-local" 
-                value={formData.scheduled_at}
-                onChange={e => setFormData({...formData, scheduled_at: e.target.value})}
-              />
-              <small style={{ color: '#666', marginTop: '5px', display: 'block' }}>
-                Leave blank to send immediately.
-              </small>
-            </div>
-            <button type="submit" className={styles.submitBtn}>
-              <Send size={18} /> Dispatch Email
-            </button>
+            </Card>
           </form>
 
-          {/* Right Column: Live Preview */}
-          <div className={styles.composePreview}>
-            <h3>Live Email Preview</h3>
-            <iframe 
+          <Card as="section" aria-labelledby="em-preview" className={styles.composePreview}>
+            <h2 id="em-preview" className={styles.sectionTitle}>Live preview</h2>
+            <iframe
               className={styles.previewFrame}
-              title="Email HTML Preview"
-              srcDoc={getRenderedHtml() || '<div style="color: #999; text-align: center; padding-top: 50px; font-family: sans-serif;">Live Preview will appear here...</div>'}
+              title="Email HTML preview"
+              srcDoc={getRenderedHtml() || '<div style="color: #999; text-align: center; padding-top: 50px; font-family: sans-serif;">Live preview will appear here...</div>'}
               sandbox="allow-same-origin"
             />
-          </div>
+          </Card>
         </div>
       )}
-
     </div>
   );
 };

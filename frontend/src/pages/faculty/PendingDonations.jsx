@@ -1,166 +1,161 @@
-// This file is// src/pages/faculty/PendingDonations.jsx
-
+// src/pages/faculty/PendingDonations.jsx
 import React, { useState, useEffect, useCallback } from 'react';
 import api, { BASE_URL } from '../../services/api';
-import {
-  getPendingDonations,
-  approveDonation
-} from '../../services/facultyService';
+import { getPendingDonations, approveDonation } from '../../services/facultyService';
 import styles from './PendingDonations.module.css';
 import { FileText, Check, X, ClipboardCheck, MessageSquare } from 'lucide-react';
-import Spinner from '../common/Spinner';
-
-// const API_BASE_URL = 'http://localhost:3001'; // Removed hardcoded URL
+import { useToast } from '../../context/ToastContext';
+import { PageHeader, DataTable, EmptyState, ErrorState, Button, Modal, Field, formatDate } from '../../components/ui';
 
 const PendingDonations = () => {
+  const toast = useToast();
   const [donations, setDonations] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [message, setMessage] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [rejecting, setRejecting] = useState(null);
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const fetchPending = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
-      setMessage(null);
       const data = await getPendingDonations();
       setDonations(data);
     } catch (err) {
-      console.error("Fetch pending error:", err);
-      const msg = err.response?.data?.message || err.message || "Failed to load donations.";
-      setError(msg);
+      console.error('Fetch pending error:', err);
+      setError(err.response?.data?.message || err.message || 'Failed to load donations.');
     } finally {
       setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetchPending();
-  }, [fetchPending]);
+  useEffect(() => { fetchPending(); }, [fetchPending]);
 
   const handleApprove = async (donationId) => {
-    if (!window.confirm("Are you sure you want to approve this donation?")) return;
+    if (!window.confirm('Are you sure you want to approve this donation?')) return;
+    setBusyId(donationId);
     try {
       const result = await approveDonation(donationId);
-      setMessage(result.message);
+      toast.success(result.message || 'Donation approved.');
       fetchPending();
     } catch (err) {
-      setError(err.toString());
+      toast.error(err.response?.data?.message || err.message || 'Could not approve donation.');
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const handleReject = async (donationId) => {
-    const reason = window.prompt("Please enter the reason for rejection (e.g., Image unclear, wrong date):");
+  const openReject = (donation) => { setRejecting(donation); setReason(''); setReasonError(''); };
+  const closeReject = useCallback(() => setRejecting(null), []);
 
-    if (reason === null) return; // User cancelled
-    if (reason.trim() === "") {
-      alert("Rejection reason is required.");
+  const submitReject = async (e) => {
+    e.preventDefault();
+    if (reason.trim() === '') {
+      setReasonError('Enter a reason so the student knows what to fix (for example: image unclear, wrong date).');
       return;
     }
-
+    setSubmitting(true);
     try {
-      const response = await api.post(`/faculty_admin/donations/${donationId}/reject`, { reason });
-      setMessage(response.data.message);
+      const response = await api.post(`/faculty_admin/donations/${rejecting.id}/reject`, { reason });
+      toast.success(response.data.message || 'Donation rejected.');
+      setRejecting(null);
       fetchPending();
     } catch (err) {
-      setError(err.response?.data?.message || err.message);
+      setReasonError(err.response?.data?.message || err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-IN', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-  };
-
-  if (isLoading) return <div style={{ marginTop: '5rem' }}><Spinner /></div>;
+  const columns = [
+    {
+      key: 'student', header: 'Student',
+      render: (d) => (
+        <div>
+          <strong>{d.User ? d.User.name : 'Unknown User'}</strong>
+          <div className={styles.sub}>{d.User ? d.User.email : '-'}</div>
+        </div>
+      ),
+    },
+    { key: 'donation_date', header: 'Donation date', render: (d) => formatDate(d.donation_date) },
+    {
+      key: 'description', header: 'Student note',
+      render: (d) => d.description
+        ? <span className={styles.noteText}><MessageSquare size={14} aria-hidden="true" /> “{d.description}”</span>
+        : <span className={styles.sub}>—</span>,
+    },
+    {
+      key: 'certificate_url', header: 'Certificate',
+      render: (d) => (
+        <a href={`${BASE_URL}${d.certificate_url}`} target="_blank" rel="noopener noreferrer" className={styles.certificateLink}>
+          <FileText size={16} aria-hidden="true" /> View proof<span className="sr-only"> (opens in new tab)</span>
+        </a>
+      ),
+    },
+  ];
+  // search over nested user fields too
+  const rows = donations.map(d => ({ ...d, student: `${d.User?.name || ''} ${d.User?.email || ''}` }));
 
   return (
     <div className={styles.pageContainer}>
-      <h1 className={styles.pageTitle}>Pending Approvals</h1>
-      <p className={styles.pageSubtitle}>
-        Review student donation certificates. Verify attributes before approving.
-      </p>
+      <PageHeader
+        title="Pending approvals"
+        description="Review student donation certificates. Verify details before approving."
+      />
+      {error && <ErrorState message={error} onRetry={fetchPending} />}
+      {!error && (
+        <DataTable
+          caption="Pending donations"
+          columns={columns}
+          rows={rows}
+          loading={isLoading}
+          searchKeys={['student', 'description']}
+          empty={<EmptyState icon={ClipboardCheck} title="All caught up">There are no donation certificates waiting for review.</EmptyState>}
+          actions={(d) => (
+            <div className={styles.actions}>
+              <Button size="sm" loading={busyId === d.id} onClick={() => handleApprove(d.id)}>
+                <Check size={16} aria-hidden="true" /> Approve
+              </Button>
+              <Button size="sm" variant="danger" onClick={() => openReject(d)}>
+                <X size={16} aria-hidden="true" /> Reject
+              </Button>
+            </div>
+          )}
+        />
+      )}
 
-      {message && <div className={styles.messageSuccess}><Check size={20} style={{ marginRight: 8 }} /> {message}</div>}
-      {error && <div className={styles.messageError}>{error}</div>}
-
-      <div className={styles.tableWrapper}>
-        <table className={styles.adminTable}>
-          <thead>
-            <tr>
-              <th>Student</th>
-              <th>Donation Date</th>
-              <th>Student Note</th>
-              <th>Certificate</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {donations.length === 0 ? (
-              <tr>
-                <td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-                    <ClipboardCheck size={40} color="#cbd5e1" />
-                    No pending donations found.
-                  </div>
-                </td>
-              </tr>
-            ) : (
-              donations.map((donation) => (
-                <tr key={donation.id}>
-                  <td>
-                    <div><strong>{donation.User ? donation.User.name : 'Unknown User'}</strong></div>
-                    <div style={{ fontSize: '0.85rem', color: '#666' }}>{donation.User ? donation.User.email : '-'}</div>
-                  </td>
-                  <td>{formatDate(donation.donation_date)}</td>
-
-                  {/* --- STUDENT NOTE --- */}
-                  <td style={{ maxWidth: '250px' }}>
-                    {donation.description ? (
-                      <div className={styles.noteText}>
-                        <MessageSquare size={14} style={{ display: 'inline', marginRight: 4 }} />
-                        "{donation.description}"
-                      </div>
-                    ) : (
-                      <span style={{ color: '#cbd5e1' }}>—</span>
-                    )}
-                  </td>
-
-                  <td>
-                    <a
-                      href={`${BASE_URL}${donation.certificate_url}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={styles.certificateLink}
-                    >
-                      <FileText size={16} /> View Proof
-                    </a>
-                  </td>
-                  <td className={styles.actionsCell}>
-                    <button
-                      onClick={() => handleApprove(donation.id)}
-                      className={`${styles.actionButton} ${styles.approveButton}`}
-                      title="Approve"
-                    >
-                      <Check size={16} style={{ marginRight: 4 }} /> Approve
-                    </button>
-                    <button
-                      onClick={() => handleReject(donation.id)}
-                      className={`${styles.actionButton} ${styles.rejectButton}`}
-                      title="Reject"
-                    >
-                      <X size={16} style={{ marginRight: 4 }} /> Reject
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      {rejecting && (
+        <Modal
+          title="Reject donation"
+          onClose={closeReject}
+          footer={(
+            <>
+              <Button variant="secondary" onClick={closeReject}>Cancel</Button>
+              <Button variant="danger" type="submit" form="reject-form" loading={submitting}>Reject donation</Button>
+            </>
+          )}
+        >
+          <form id="reject-form" onSubmit={submitReject} noValidate>
+            <p className={styles.sub}>
+              Rejecting {rejecting.User?.name || 'this student'}’s certificate dated {formatDate(rejecting.donation_date)}.
+            </p>
+            <Field
+              as="textarea"
+              rows={4}
+              label="Reason for rejection"
+              required
+              data-autofocus
+              hint="The student will see this reason."
+              value={reason}
+              error={reasonError}
+              onChange={(e) => { setReason(e.target.value); if (reasonError) setReasonError(''); }}
+            />
+          </form>
+        </Modal>
+      )}
     </div>
   );
 };

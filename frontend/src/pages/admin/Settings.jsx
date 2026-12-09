@@ -1,146 +1,101 @@
-import React, { useState, useEffect } from 'react';
-import { Settings as SettingsIcon, Mail, AlertTriangle, Save } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Mail } from 'lucide-react';
 import { getSystemSettings, updateSystemSetting } from '../../services/adminService';
+import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmationContext';
+import { PageHeader, Card, ErrorState, Skeleton, StatusBadge, formatDate } from '../../components/ui';
 import styles from './Settings.module.css';
 
 const Settings = () => {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [settings, setSettings] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const [success, setSuccess] = useState('');
 
-  const fetchSettings = async () => {
+  const fetchSettings = useCallback(async () => {
     try {
       setLoading(true);
+      setError(null);
       const data = await getSystemSettings();
-      // Convert array of settings to key-value object
       const settingsObj = {};
-      data.settings.forEach(s => {
-        settingsObj[s.key] = s;
-      });
-      
-      // Default mailing_enabled to true if not found in db
+      data.settings.forEach(s => { settingsObj[s.key] = s; });
       if (!settingsObj['mailing_enabled']) {
         settingsObj['mailing_enabled'] = { key: 'mailing_enabled', value: 'true', type: 'boolean' };
       }
-      
       setSettings(settingsObj);
     } catch (err) {
-      setError('Failed to load system settings');
+      setError('Failed to load system settings.');
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchSettings();
   }, []);
 
+  useEffect(() => { fetchSettings(); }, [fetchSettings]);
+
   const handleToggle = async (key, currentValue) => {
+    const turningOff = currentValue === 'true';
+    if (turningOff) {
+      const ok = await confirm({
+        title: 'Stop all outgoing email?',
+        message: 'Requests, reports and notifications will not be delivered until email is turned back on. They are logged as stopped.',
+        confirmText: 'Stop email',
+        type: 'danger',
+      });
+      if (!ok) return;
+    }
     try {
       setSaving(true);
-      setError(null);
-      setSuccess('');
-      
-      // Toggle value (assumes string 'true' / 'false')
-      const newValue = currentValue === 'true' ? 'false' : 'true';
-      
+      const newValue = turningOff ? 'false' : 'true';
       await updateSystemSetting(key, newValue, 'boolean');
-      
-      setSettings(prev => ({
-        ...prev,
-        [key]: { ...prev[key], value: newValue }
-      }));
-      
-      setSuccess('Settings updated successfully!');
-      
-      // Auto hide success
-      setTimeout(() => setSuccess(''), 3000);
+      setSettings(prev => ({ ...prev, [key]: { ...prev[key], value: newValue, updatedAt: new Date().toISOString() } }));
+      toast.success(turningOff ? 'Global email system stopped.' : 'Global email system is active.', 'Settings saved');
     } catch (err) {
-      setError('Failed to update setting');
+      toast.error('Failed to update setting.', 'Save failed');
       console.error(err);
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) return <div style={{ padding: '2rem', textAlign: 'center', color: '#666' }}>Loading system settings...</div>;
-
-  const isMailingEnabled = settings['mailing_enabled']?.value === 'true';
+  const mailing = settings['mailing_enabled'];
+  const isMailingEnabled = mailing?.value === 'true';
 
   return (
     <div className={styles.pageContainer}>
-      <div className={styles.pageHeader}>
-        <div className={styles.headerIcon}>
-          <SettingsIcon size={28} />
-        </div>
-        <div className={styles.headerText}>
-          <h1>System Settings</h1>
-          <p>Configure global application behavior and features.</p>
-        </div>
-      </div>
+      <PageHeader title="System settings" description="Configure global application behaviour and features." />
+      {error && <ErrorState message={error} onRetry={fetchSettings} />}
 
-      {error && (
-        <div className={styles.alertError}>
-          <AlertTriangle size={20} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {success && (
-        <div className={styles.alertSuccess}>
-          <Save size={20} />
-          <span>{success}</span>
-        </div>
-      )}
-
-      {/* Settings Grid */}
-      <div className={styles.settingsGrid}>
-        
-        {/* Mailing Card */}
-        <div className={styles.settingCard}>
+      {loading ? (
+        <Card><Skeleton height={96} /></Card>
+      ) : mailing && (
+        <Card as="section" aria-labelledby="set-mail">
           <div className={styles.cardHeader}>
-            <div className={isMailingEnabled ? styles.cardIconActive : styles.cardIconStopped}>
-              <Mail size={24} />
-            </div>
-            <div className={styles.cardTitle}>
-              <h2>Global Email System</h2>
-              <p>Enable or disable all outgoing emails across the application.</p>
+            <span className={styles.icon}><Mail size={22} aria-hidden="true" /></span>
+            <div>
+              <h2 id="set-mail" className={styles.cardTitle}>Global email system</h2>
+              <p className={styles.desc}>Enable or disable all outgoing emails across the application.</p>
             </div>
           </div>
-          
-          <div className={styles.cardBody}>
-            <div>
-              <p className={styles.statusText}>
-                Status: {isMailingEnabled ? (
-                  <span className={styles.statusActive}>Active</span>
-                ) : (
-                  <span className={styles.statusStopped}>Stopped</span>
-                )}
-              </p>
-              <p className={styles.statusDesc}>
-                When stopped, all email dispatches (requests, reports, notifications) will be intercepted and logged as <span className={styles.codeBadge}>stopped</span> in the database.
-              </p>
+          <div className={styles.row}>
+            <div className={styles.rowText}>
+              <span id="set-mail-lbl" className={styles.rowLabel}>
+                Outgoing email <StatusBadge status={isMailingEnabled ? 'active' : 'closed'} label={isMailingEnabled ? 'Active' : 'Stopped'} />
+              </span>
+              <p className={styles.desc}>When stopped, all email dispatches are intercepted and logged as <code>stopped</code> in the database.</p>
+              {mailing.updatedAt && <p className={styles.meta}>Last saved {formatDate(mailing.updatedAt)}</p>}
             </div>
-            
-            {/* Toggle Switch */}
-            <button
-              onClick={() => handleToggle('mailing_enabled', settings['mailing_enabled']?.value)}
+            <button type="button" role="switch" aria-checked={isMailingEnabled} aria-labelledby="set-mail-lbl"
               disabled={saving}
-              className={`${styles.toggleBtn} ${isMailingEnabled ? styles.toggleActive : styles.toggleInactive} ${saving ? styles.toggleDisabled : ''}`}
-              role="switch"
-              aria-checked={isMailingEnabled}
-            >
-              <span 
-                className={`${styles.toggleKnob} ${isMailingEnabled ? styles.knobActive : ''}`}
-              />
+              className={`${styles.switch} ${isMailingEnabled ? styles.on : ''}`}
+              onClick={() => handleToggle('mailing_enabled', mailing.value)}>
+              <span className={styles.knob} />
             </button>
           </div>
-        </div>
-
-      </div>
+        </Card>
+      )}
     </div>
   );
 };
