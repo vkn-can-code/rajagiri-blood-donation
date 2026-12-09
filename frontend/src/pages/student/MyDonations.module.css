@@ -148,6 +148,12 @@
 }
 
 .certificateLink {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: inherit;
   font-weight: 600;
   color: var(--primary-red, #b11d24);
   text-decoration: none;

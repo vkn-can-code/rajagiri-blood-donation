@@ -82,6 +82,12 @@
 }
 
 .certificateLink {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: inherit;
   display: inline-flex;
   align-items: center;
   gap: 6px;

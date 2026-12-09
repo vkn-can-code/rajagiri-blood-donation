@@ -1,7 +1,9 @@
 // This file is// src/pages/faculty/PendingDonations.jsx
 
 import React, { useState, useEffect, useCallback } from 'react';
-import api, { BASE_URL } from '../../services/api';
+import useCertificateDownload from '../../hooks/useCertificateDownload';
+import { hasCertificate } from '../../utils/certificates';
+import api from '../../services/api';
 import {
   getPendingDonations,
   approveDonation
@@ -13,6 +15,7 @@ import Spinner from '../common/Spinner';
 // const API_BASE_URL = 'http://localhost:3001'; // Removed hardcoded URL
 
 const PendingDonations = () => {
+  const downloadCertificate = useCertificateDownload();
   const [donations, setDonations] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -130,14 +133,15 @@ const PendingDonations = () => {
                   </td>
 
                   <td>
-                    <a
-                      href={`${BASE_URL}${donation.certificate_url}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={styles.certificateLink}
-                    >
-                      <FileText size={16} /> View Proof
-                    </a>
+                    {hasCertificate(donation.certificate_url) ? (
+                      <button
+                        type="button"
+                        onClick={() => downloadCertificate(donation.certificate_url, donation.id)}
+                        className={styles.certificateLink}
+                      >
+                        <FileText size={16} /> View Proof
+                      </button>
+                    ) : '-'}
                   </td>
                   <td className={styles.actionsCell}>
                     <button
@@ -165,4 +169,4 @@ const PendingDonations = () => {
   );
 };
 
-export default PendingDonations;
+export default PendingDonations;

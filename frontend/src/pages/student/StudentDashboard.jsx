@@ -2,6 +2,8 @@
 // --- REBUILT with FIXED import paths ---
 
 import React, { useState, useEffect, useMemo } from 'react';
+import useCertificateDownload from '../../hooks/useCertificateDownload';
+import { hasCertificate } from '../../utils/certificates';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { getMyDonations } from '../../services/studentService';
@@ -40,6 +42,7 @@ const formatDate = (dateString) => {
 };
 
 const StudentDashboard = () => {
+  const downloadCertificate = useCertificateDownload();
   const { user } = useAuth(); // Get user info from context
   const [donations, setDonations] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -238,14 +241,15 @@ const StudentDashboard = () => {
                   <td>{formatDate(donation.donation_date)}</td>
                   <td><StatusBadge status={donation.status} /></td>
                   <td>
-                    <a 
-                      href={donation.certificate_url} 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className={styles.certificateLink}
-                    >
-                      View File
-                    </a>
+                    {hasCertificate(donation.certificate_url) ? (
+                      <button
+                        type="button"
+                        onClick={() => downloadCertificate(donation.certificate_url, donation.id)}
+                        className={styles.certificateLink}
+                      >
+                        View File
+                      </button>
+                    ) : '-'}
                   </td>
                 </tr>
               ))}
@@ -258,4 +262,4 @@ const StudentDashboard = () => {
   );
 };
 
-export default StudentDashboard;
+export default StudentDashboard;
