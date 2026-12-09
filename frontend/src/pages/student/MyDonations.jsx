@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import useCertificateDownload from '../../hooks/useCertificateDownload';
+import { hasCertificate } from '../../utils/certificates';
 import { getMyDonations, uploadDonation } from '../../services/studentService';
 import { getAllOpenRequests } from '../../services/publicService';
-import { BASE_URL } from '../../services/api'; // Import BASE_URL
 import styles from './MyDonations.module.css';
 
 // const API_BASE_URL = 'http://localhost:3001'; // Removed hardcoded URL
 
 const MyDonations = () => {
+  const downloadCertificate = useCertificateDownload();
   const [donations, setDonations] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -204,14 +206,15 @@ const MyDonations = () => {
                           {donation.description || '-'}
                         </td>
                         <td>
-                          <a
-                            href={`${BASE_URL}${donation.certificate_url}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={styles.certificateLink}
-                          >
-                            View
-                          </a>
+                          {hasCertificate(donation.certificate_url) ? (
+                            <button
+                              type="button"
+                              onClick={() => downloadCertificate(donation.certificate_url, donation.id)}
+                              className={styles.certificateLink}
+                            >
+                              View
+                            </button>
+                          ) : '-'}
                         </td>
                       </tr>
                     ))
@@ -226,4 +229,4 @@ const MyDonations = () => {
   );
 };
 
-export default MyDonations;
+export default MyDonations;
