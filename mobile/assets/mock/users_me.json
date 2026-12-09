@@ -1,0 +1,14 @@
+{
+  "id": 42,
+  "name": "Demo Donor",
+  "email": "demo.donor@rajagiri.edu",
+  "phone": "+910000000000",
+  "blood_group": "O+",
+  "department": "Computer Science",
+  "role": "user",
+  "last_donation_date": "2026-10-22",
+  "badges": [
+    "first_drop",
+    "life_saver"
+  ]
+}

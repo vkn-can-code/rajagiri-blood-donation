@@ -1,0 +1,62 @@
+[
+  {
+    "id": 101,
+    "hospital": "Rajagiri Hospital, Aluva",
+    "group": "O+",
+    "units": 2,
+    "committed": 0,
+    "urgency": "critical",
+    "required_date": "2026-12-11T09:00:00+05:30",
+    "status": "open",
+    "my_state": {
+      "code": "can_respond",
+      "reason": null,
+      "eligible_on": null
+    }
+  },
+  {
+    "id": 102,
+    "hospital": "Lakeshore Hospital, Kochi",
+    "group": "O-",
+    "units": 1,
+    "committed": 1,
+    "urgency": "high",
+    "required_date": "2026-12-12T14:00:00+05:30",
+    "status": "open",
+    "my_state": {
+      "code": "responded",
+      "reason": null,
+      "eligible_on": null
+    }
+  },
+  {
+    "id": 103,
+    "hospital": "Amrita Hospital, Kochi",
+    "group": "O+",
+    "units": 1,
+    "committed": 1,
+    "urgency": "normal",
+    "required_date": "2026-12-13T10:00:00+05:30",
+    "status": "open",
+    "my_state": {
+      "code": "full",
+      "reason": null,
+      "eligible_on": null
+    }
+  },
+  {
+    "id": 104,
+    "hospital": "Medical Trust Hospital, Kochi",
+    "group": "A+",
+    "units": 3,
+    "committed": 1,
+    "urgency": "normal",
+    "required_date": "2026-12-15T11:00:00+05:30",
+    "status": "open",
+    "my_state": {
+      "code": "not_eligible",
+      "reason": "COOLDOWN",
+      "eligible_on": "2027-01-20"
+    }
+  }
+]

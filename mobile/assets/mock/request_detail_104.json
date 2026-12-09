@@ -1,0 +1,17 @@
+{
+  "id": 104,
+  "hospital": "Medical Trust Hospital, Kochi",
+  "group": "A+",
+  "units": 3,
+  "committed": 1,
+  "urgency": "normal",
+  "required_date": "2026-12-15T11:00:00+05:30",
+  "status": "open",
+  "my_state": {
+    "code": "not_eligible",
+    "reason": "COOLDOWN",
+    "eligible_on": "2027-01-20"
+  },
+  "google_maps_link": "https://maps.google.com/?q=Medical+Trust+Hospital+Kochi",
+  "my_response": null
+}
