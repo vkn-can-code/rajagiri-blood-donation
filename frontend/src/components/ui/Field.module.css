@@ -1,0 +1,26 @@
+.field { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; margin-bottom: var(--sp-4); }
+.label { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-900); }
+.req { font-weight: 400; color: var(--ink-500); margin-left: var(--sp-1); }
+.wrap { position: relative; display: flex; }
+.input {
+  width: 100%; min-height: 44px; padding: 0 var(--sp-3);
+  font: inherit; font-size: var(--fs-body); color: var(--ink-900);
+  background: var(--bg-card); border: 1px solid var(--line-strong);
+  border-radius: var(--r-md); transition: border-color var(--t-fast);
+}
+textarea.input { padding: var(--sp-3); min-height: 96px; resize: vertical; }
+.input::placeholder { color: var(--ink-400); }
+.input:focus-visible { border-color: var(--brand-600); }
+.input:disabled { background: var(--bg-muted); color: var(--ink-400); }
+.hasToggle { padding-right: 48px; }
+.toggle {
+  position: absolute; right: 0; top: 0; width: 44px; height: 100%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: 0; color: var(--ink-500); cursor: pointer; border-radius: var(--r-md);
+}
+.hint { font-size: var(--fs-sm); color: var(--ink-500); }
+.invalid .input { border-color: var(--danger-700); }
+.error { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--danger-700); font-weight: 500; }
+.rules { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-sm); color: var(--ink-500); }
+.rules li { display: flex; align-items: center; gap: var(--sp-1); }
+.rules .ok { color: var(--success-700); }
