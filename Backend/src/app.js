@@ -14,6 +14,8 @@ const facultyAdminRoutes = require('./routes/facultyAdminRoutes');
 const volunteerRoutes = require('./routes/volunteerRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const historyRoutes = require('./routes/historyRoutes');
+const deviceRoutes = require('./routes/deviceRoutes');
+const meRoutes = require('./routes/meRoutes');
 
 const app = express();
 
@@ -52,5 +54,7 @@ app.use('/api/faculty_admin', facultyAdminRoutes);
 app.use('/api/volunteer', volunteerRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/history', historyRoutes);
+app.use('/api/devices', deviceRoutes);
+app.use('/api/me', meRoutes);
 
 module.exports = app;
