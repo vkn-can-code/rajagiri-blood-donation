@@ -1,222 +1,110 @@
-// This file is src/components/Sidebar.jsx
-
-import React from 'react';
-import { NavLink, Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { NavLink, Link, useLocation } from 'react-router-dom';
+import { ChevronDown, Droplet, X } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { buildNav } from './navConfig';
+import { roleLabel, initials } from '../utils/roleLabel';
 import styles from './DashboardLayout.module.css';
 
-// Import icons
-import {
-  LayoutGrid,
-  Users,
-  BookUser,
-  ClipboardCheck,
-  GraduationCap,
-  HeartHandshake,
-  FileText,
-  Building,
-  User,
-  LogOut,
-  Shield, // Super Admin Privileges
-  History as HistoryIcon, // New History Icon
-  Mail, // New Contact Icon
-  Settings, // System Settings Icon
-  Activity // User Analytics Icon
-} from 'lucide-react';
+const STORE = 'rlyfe.nav.collapsed';
+const readCollapsed = () => {
+  try { return JSON.parse(localStorage.getItem(STORE)) || null; } catch { return null; }
+};
 
-// Helper component for links
-const SidebarLink = ({ to, icon, children }) => (
-  <NavLink
-    to={to}
-    className={({ isActive }) =>
-      `${styles.sidebarLink} ${isActive ? styles.sidebarLinkActive : ''}`
-    }
-  >
-    {icon}
-    <span>{children}</span>
-  </NavLink>
-);
+const isDash = (to, pathname) => to === '/dashboard' && /\/dashboard$/.test(pathname);
 
-const Sidebar = ({ isSidebarOpen, onLinkClick }) => {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+const Sidebar = ({ isOpen, onClose, pendingCount = 0, isDesktop }) => {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const groups = buildNav(user);
+  const [collapsed, setCollapsed] = useState(() => readCollapsed() || {});
+  const ref = useRef(null);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+  useEffect(() => { localStorage.setItem(STORE, JSON.stringify(collapsed)); }, [collapsed]);
+
+  // Drawer: Esc closes, focus is trapped while open on small screens.
+  useEffect(() => {
+    if (!isOpen || isDesktop) return undefined;
+    const el = ref.current;
+    const focusables = () => el.querySelectorAll('a[href], button:not([disabled])');
+    focusables()[0]?.focus();
+    const onKey = (e) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab') return;
+      const f = focusables();
+      if (!f.length) return;
+      const first = f[0]; const last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isOpen, isDesktop, onClose]);
 
   if (!user) return null;
 
-  // Helper to check if user has ANY admin privileges
-  const isAdminAccess = user.role === 'admin' || user.role === 'super_admin';
-
-  // Granular permission checks (optional visual hiding)
-  const canManageUsers = user.role === 'super_admin' || (user.role === 'admin' && user.permissions?.manage_users !== false);
-  // Note: We default to showing links if permission is undefined, 
-  // assuming the backend enforces the actual security.
-
+  const hidden = !isDesktop && !isOpen;
   return (
-    <aside className={`${styles.sidebar} ${isSidebarOpen ? styles.sidebarOpen : ''}`}>
-
-      {/* Brand Header */}
+    <aside
+      ref={ref}
+      id="app-sidebar"
+      className={`${styles.sidebar} ${isOpen ? styles.sidebarOpen : ''}`}
+      aria-label="Sidebar"
+      inert={hidden}
+    >
       <div className={styles.sidebarHeader}>
-        <Link to="/dashboard" className={styles.sidebarBrand}>
-          <div className={styles.acronymWrapper}>
-            {/* R -> Rajagiri (Green) */}
-            <div className={`${styles.letterGroup} ${styles.greenTheme}`}>
-              <span className={styles.initial}>R</span>
-              <span className={styles.fullText}>ajagiri</span>
-            </div>
-
-            <div className={styles.spacer}></div>
-
-            {/* L -> Leading (Black) */}
-            <div className={`${styles.letterGroup} ${styles.blackTheme}`}>
-              <span className={styles.initial}>L</span>
-              <span className={styles.fullText}>eading</span>
-            </div>
-
-            {/* Y -> Youth (Black) */}
-            <div className={`${styles.letterGroup} ${styles.blackTheme}`}>
-              <span className={styles.initial}>Y</span>
-              <span className={styles.fullText}>outh</span>
-            </div>
-
-            {/* F -> For (Black) */}
-            <div className={`${styles.letterGroup} ${styles.blackTheme}`}>
-              <span className={styles.initial}>F</span>
-              <span className={styles.fullText}>or</span>
-            </div>
-
-            {/* E -> Empowerment (Black) */}
-            <div className={`${styles.letterGroup} ${styles.blackTheme}`}>
-              <span className={styles.initial}>E</span>
-              <span className={styles.fullText}>mpowerment</span>
-            </div>
-          </div>
+        <Link to="/dashboard" className={styles.brand} onClick={onClose}>
+          <span className={styles.brandMark} aria-hidden="true"><Droplet size={20} /></span>
+          <span className={styles.brandName}>RLyfe</span>
         </Link>
+        {!isDesktop && (
+          <button type="button" className={styles.iconBtn} onClick={onClose} aria-label="Close menu">
+            <X size={22} aria-hidden="true" />
+          </button>
+        )}
       </div>
 
-      <nav className={styles.sidebarNav} onClick={onLinkClick}>
-
-        {/* --- COMMON LINKS (Everyone) --- */}
-        <SidebarLink to="/dashboard" icon={<LayoutGrid size={20} />}>Dashboard</SidebarLink>
-        <SidebarLink to="/profile" icon={<User size={20} />}>My Profile</SidebarLink>
-        <SidebarLink to="/requests" icon={<HeartHandshake size={20} />}>Urgent Requests</SidebarLink>
-        <SidebarLink to="/camps" icon={<Building size={20} />}>Blood Camps</SidebarLink>
-        <SidebarLink to="/contact" icon={<Mail size={20} />}>Contact Us</SidebarLink>
-
-        {/* --- ADMIN SECTION --- */}
-        {isAdminAccess && (
-          <>
-            {/* 1. Users & Academics */}
-            <div className={styles.sidebarSectionTitle}>Organization</div>
-
-            {/* User Management */}
-            {(user.role === 'super_admin' || user.permissions?.manage_users === true) && (
-              <>
-                <SidebarLink to="/admin/users" icon={<Users size={20} />}>User Management</SidebarLink>
-                <SidebarLink to="/admin/user-analytics" icon={<Activity size={20} />}>User Analytics</SidebarLink>
-              </>
-            )}
-
-            {/* Department Management */}
-            {(user.role === 'super_admin' || user.permissions?.manage_departments === true) && (
-              <SidebarLink to="/admin/departments" icon={<Building size={20} />}>Departments</SidebarLink>
-            )}
-
-            {/* Batch Management */}
-            {(user.role === 'super_admin' || user.permissions?.manage_batches === true) && (
-              <SidebarLink to="/admin/batches" icon={<BookUser size={20} />}>Batch Management</SidebarLink>
-            )}
-
-            {/* 2. Operations */}
-            <div className={styles.sidebarSectionTitle} style={{ marginTop: '15px' }}>Operations</div>
-
-            {/* Request Management */}
-            {(user.role === 'super_admin' || user.permissions?.manage_requests === true) && (
-              <>
-                <SidebarLink to="/admin/requests" icon={<ClipboardCheck size={20} />}>Request Management</SidebarLink>
-                <SidebarLink to="/admin/request-list" icon={<HeartHandshake size={20} />}>Volunteer Responses</SidebarLink>
-              </>
-            )}
-
-            {/* Camp Management */}
-            {(user.role === 'super_admin' || user.permissions?.manage_camps === true) && (
-              <SidebarLink to="/admin/camps" icon={<Building size={20} />}>Camp Management</SidebarLink>
-            )}
-
-            {/* 3. Communication */}
-            <div className={styles.sidebarSectionTitle} style={{ marginTop: '15px' }}>Communication</div>
-
-            {/* Email Management */}
-            {(user.role === 'super_admin' || user.permissions?.manage_emails === true) && (
-              <>
-                <SidebarLink to="/admin/emails" icon={<Mail size={20} />}>
-                  Email Management
-                </SidebarLink>
-                <SidebarLink to="/admin/pending-reminders" icon={<FileText size={20} />}>
-                  Pending Reminders
-                </SidebarLink>
-              </>
-            )}
-
-            {/* 4. System & Security */}
-            <div className={styles.sidebarSectionTitle} style={{ marginTop: '15px' }}>System</div>
-
-            {/* System History */}
-            {(user.role === 'super_admin' || user.permissions?.view_history === true) && (
-              <SidebarLink to="/history" icon={<HistoryIcon size={20} />}>
-                System History
-              </SidebarLink>
-            )}
-
-            {/* Super Admin Exclusive Link */}
-            {user.role === 'super_admin' && (
-              <>
-                <SidebarLink to="/admin/privileges" icon={<Shield size={20} />}>
-                  Admin Privileges
-                </SidebarLink>
-                <SidebarLink to="/admin/settings" icon={<Settings size={20} />}>
-                  System Settings
-                </SidebarLink>
-              </>
-            )}
-          </>
-        )}
-
-        {/* --- FACULTY ADMIN SECTION --- */}
-        {(user.role === 'faculty_admin') && (
-          <>
-            <div className={styles.sidebarSectionTitle}>Faculty Admin</div>
-            <SidebarLink to="/faculty_admin/my-class" icon={<GraduationCap size={20} />}>My Class</SidebarLink>
-            <SidebarLink to="/faculty_admin/pending-donations" icon={<FileText size={20} />}>Approve Donations</SidebarLink>
-            <SidebarLink to="/admin/request-list" icon={<HeartHandshake size={20} />}>View Responses</SidebarLink>
-
-            {/* New History Link for Faculty */}
-            <SidebarLink to="/history" icon={<HistoryIcon size={20} />}>
-              Batch History
-            </SidebarLink>
-          </>
-        )}
-
-        {/* Regular Users (Students, Regular Faculty, Non-Teaching, Volunteers) */}
-        {(user.role === 'student' || user.role === 'volunteer' || user.role === 'non_teaching' || user.role === 'faculty') && (
-          <>
-            <div className={styles.sidebarSectionTitle}>Member</div>
-            <SidebarLink to="/student/my-donations" icon={<FileText size={20} />}>My Donations</SidebarLink>
-          </>
-        )}
-
+      <nav className={styles.sidebarNav} aria-label="Main">
+        {groups.map(g => {
+          const isCollapsed = g.collapsible && (collapsed[g.id] ?? !!g.defaultCollapsed);
+          const containsActive = g.items.some(i => pathname === i.to || pathname.startsWith(i.to + '/'));
+          const open = !isCollapsed || containsActive;
+          return (
+            <div key={g.id} className={styles.navGroup}>
+              {g.title && (g.collapsible ? (
+                <button type="button" className={styles.groupToggle} aria-expanded={open}
+                  aria-controls={`nav-${g.id}`}
+                  onClick={() => setCollapsed(c => ({ ...c, [g.id]: open }))}>
+                  <span>{g.title}</span>
+                  <ChevronDown size={16} aria-hidden="true" className={open ? styles.chevOpen : ''} />
+                </button>
+              ) : <div className={styles.sidebarSectionTitle}>{g.title}</div>)}
+              {open && (
+                <div id={`nav-${g.id}`} className={styles.groupItems}>
+                  {g.items.map(({ to, label, icon: Icon, badgeKey }) => (
+                    <NavLink key={g.id + to} to={to} onClick={onClose}
+                      className={({ isActive }) => `${styles.sidebarLink} ${(isActive || isDash(to, pathname)) ? styles.sidebarLinkActive : ''}`}
+                      aria-current={isDash(to, pathname) ? 'page' : undefined}>
+                      <Icon size={20} aria-hidden="true" />
+                      <span>{label}</span>
+                      {badgeKey === 'pending' && pendingCount > 0 && (
+                        <span className={styles.countBadge} aria-label={`${pendingCount} pending`}>{pendingCount}</span>
+                      )}
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </nav>
 
-      {/* --- Footer / Logout --- */}
       <div className={styles.sidebarFooter}>
-        <button onClick={handleLogout} className={styles.logoutButton}>
-          <LogOut size={20} />
-          <span>Logout</span>
-        </button>
+        <span className={styles.avatar} aria-hidden="true">{initials(user.name)}</span>
+        <div className={styles.footerText}>
+          <div className={styles.footerName}>{user.name}</div>
+          <div className={styles.footerRole}>{roleLabel(user.role)}</div>
+        </div>
       </div>
     </aside>
   );
